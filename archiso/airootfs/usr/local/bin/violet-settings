@@ -134,6 +134,7 @@ class VioletSettings(Gtk.Window):
         p_sys.pack_start(self.make_btn_row("Install Chromium", "Lightweight open-source Chrome base", "lxterminal -e 'sudo pacman -Sy --noconfirm chromium; read -p \"Done! Press Enter...\"'"), False, False, 5)
         p_sys.pack_start(self.make_btn_row("Install Brave Browser", "Privacy browser with built-in ad blocker", "lxterminal -e 'cd /tmp && rm -rf brave-bin && git clone https://archlinux.org && cd brave-bin && makepkg -si --noconfirm; read -p \"Done! Press Enter...\"'"), False, False, 5)
         p_sys.pack_start(self.make_btn_row("Install Discord", "Voice & text chat for gamers", "lxterminal -e 'sudo pacman -Sy --noconfirm discord; read -p \"Done! Press Enter...\"'"), False, False, 5)
+        p_sys.pack_start(self.make_btn_row("Install Roblox (Sober)", "Installs Sober Roblox client via Flatpak/Flathub", "lxterminal -e 'flatpak remote-add --if-not-exists flathub https://flathub.org && flatpak install -y flathub org.vinegarhq.Sober; read -p \"Roblox (Sober) Installed! Press Enter...\"'"), False, False, 5)
         p_sys.pack_start(self.make_btn_row("Install VIOLET-ARCH to Disk", "Launch graphical dual-boot & system installer", "violet-installer"), False, False, 5)
         stack.add_titled(p_sys, "system", "📦 Apps & Install")
 
