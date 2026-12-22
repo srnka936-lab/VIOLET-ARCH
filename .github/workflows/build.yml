@@ -33,7 +33,7 @@ jobs:
           echo "violet:x:1000:" >> /tmp/violet-profile/airootfs/etc/group
           echo "autologin:x:969:violet" >> /tmp/violet-profile/airootfs/etc/group
           echo "violet::19000:0:99999:7:::" >> /tmp/violet-profile/airootfs/etc/shadow
-          cp -r /tmp/violet-profile/airootfs/etc/skel /tmp/violet-profile/airootfs/home/violet
+          mkdir -p /tmp/violet-profile/airootfs/home && cp -r /tmp/violet-profile/airootfs/etc/skel /tmp/violet-profile/airootfs/home/violet
           chown -R 1000:1000 /tmp/violet-profile/airootfs/home/violet
           mkdir -p /tmp/violet-profile/airootfs/etc/sudoers.d
           echo "violet ALL=(ALL) NOPASSWD: ALL" > /tmp/violet-profile/airootfs/etc/sudoers.d/violet
