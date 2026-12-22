@@ -1,0 +1,32 @@
+name: Build VIOLET-ARCH ISO
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+      options: --privileged
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install archiso and build ISO
+        run: |
+          pacman -Syu --noconfirm archiso
+          cp -r /usr/share/archiso/configs/releng /tmp/violet-profile
+          cp archiso/packages.x86_64 /tmp/violet-profile/packages.x86_64
+          cp -r archiso/airootfs/* /tmp/violet-profile/airootfs/
+          sed -i 's/iso_name="archlinux"/iso_name="violet-arch"/' /tmp/violet-profile/profiledef.sh
+          sed -i 's/iso_label="ARCH_/iso_label="VIOLET_/' /tmp/violet-profile/profiledef.sh
+          mkarchiso -v -w /tmp/work -o /tmp/out /tmp/violet-profile
+
+      - name: Upload VIOLET-ARCH ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: VIOLET-ARCH-ISO
+          path: /tmp/out/*.iso

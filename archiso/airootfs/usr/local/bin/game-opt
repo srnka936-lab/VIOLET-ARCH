@@ -1,0 +1,40 @@
+#!/bin/bash
+while true; do
+    clear
+    echo "=========================================="
+    echo "       VIOLET-ARCH OPTIMIZATION MENU      "
+    echo "=========================================="
+    echo "1) Set CPU Governor: PERFORMANCE (Gaming)"
+    echo "2) Set CPU Governor: POWERSAVE (Battery/Cool)"
+    echo "3) Enable ZRAM Compressed Swap (4GB Boost)"
+    echo "4) Check GPU & Vulkan Status"
+    echo "5) Launch System Monitor (htop)"
+    echo "0) Exit"
+    echo "=========================================="
+    read -p "Select an option [0-5]: " choice
+    case $choice in
+        1)
+            echo performance | sudo tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor > /dev/null
+            echo "CPU locked to PERFORMANCE mode."
+            sleep 2 ;;
+        2)
+            echo powersave | sudo tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor > /dev/null
+            echo "CPU set to POWERSAVE mode."
+            sleep 2 ;;
+        3)
+            sudo modprobe zram
+            echo 4G | sudo tee /sys/block/zram0/disksize > /dev/null
+            sudo mkswap /dev/zram0 && sudo swapon /dev/zram0
+            echo "4GB ZRAM Swap enabled!"
+            sleep 2 ;;
+        4)
+            lspci -k | grep -EA3 "VGA|3D"
+            read -p "Press Enter to continue..." ;;
+        5)
+            htop ;;
+        0)
+            exit 0 ;;
+        *)
+            echo "Invalid option." && sleep 1 ;;
+    esac
+done
