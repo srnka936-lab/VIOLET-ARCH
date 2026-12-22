@@ -55,7 +55,6 @@ class VioletStore(Gtk.Window):
         vbox.set_border_width(14)
         self.add(vbox)
 
-        # Search Bar (Searches Arch Repo + Installed Packages)
         s_box = Gtk.Box(spacing=8)
         self.search_entry = Gtk.Entry()
         self.search_entry.set_placeholder_text("Search any Arch package name to install or remove (e.g. blender, wine, krita)...")

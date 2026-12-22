@@ -21,6 +21,7 @@ launcher_background_id = 0
 launcher_icon_size = 18
 launcher_item_app = /usr/share/applications/install-violet.desktop
 launcher_item_app = /usr/share/applications/violet-store.desktop
+launcher_item_app = /usr/share/applications/violet-store.desktop
 launcher_item_app = /usr/share/applications/violet-settings.desktop
 
 taskbar_mode = single_desktop
