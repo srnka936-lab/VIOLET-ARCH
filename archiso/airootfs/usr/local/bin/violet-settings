@@ -33,7 +33,7 @@ class VioletSettings(Gtk.Window):
         provider.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
-        header = Gtk.HeaderBar(title="VIOLET-ARCH Settings", subtitle="v0.5 Beta • Pro Gaming & System Control Center")
+        header = Gtk.HeaderBar(title="VIOLET-ARCH Settings", subtitle="v0.9 Beta • Pro Gaming & System Control Center")
         header.set_show_close_button(True)
         self.set_titlebar(header)
 
@@ -124,11 +124,13 @@ class VioletSettings(Gtk.Window):
         p_net.pack_start(self.make_btn_row("Wi-Fi & Ethernet Connections", "Connect to wireless or wired networks", "nm-connection-editor"), False, False, 5)
         p_net.pack_start(self.make_btn_row("Audio Mixer & Output Devices", "Control volume, speakers & microphones (PipeWire)", "pavucontrol"), False, False, 5)
         p_net.pack_start(self.make_btn_row("Bluetooth Manager", "Pair controllers, headphones & speakers", "blueman-manager"), False, False, 5)
+        p_net.pack_start(self.make_switch_row("Firewall Protection (UFW)", "Blocks unwanted incoming connections (Recommended ON)", "ufw", self.toggle_ufw, default=True), False, False, 5)
         stack.add_titled(p_net, "network", "🌐 Network & Sound")
 
         # 7. Apps, Office & Installation
         p_sys = self.make_page("Apps, Office & System Install")
         p_sys.pack_start(self.make_btn_row("Open VIOLET-ARCH App Store", "Browse, search, install & remove Arch + Flatpak software", "violet-store"), False, False, 5)
+        p_sys.pack_start(self.make_btn_row("Software Updater & Schedule", "Set automatic daily/weekly updates or update now", "violet-updater"), False, False, 5)
         p_sys.pack_start(self.make_btn_row("Install LibreOffice Suite", "Full Word, Excel & PowerPoint compatible office suite", "lxterminal -e 'sudo pacman -Sy --noconfirm libreoffice-fresh; read -p \"LibreOffice Installed! Press Enter...\"'"), False, False, 5)
         p_sys.pack_start(self.make_btn_row("Install Firefox", "Fast open-source browser by Mozilla", "lxterminal -e 'sudo pacman -Sy --noconfirm firefox; read -p \"Done! Press Enter...\"'"), False, False, 5)
         p_sys.pack_start(self.make_btn_row("Install Chromium", "Lightweight open-source Chrome base", "lxterminal -e 'sudo pacman -Sy --noconfirm chromium; read -p \"Done! Press Enter...\"'"), False, False, 5)
@@ -270,6 +272,10 @@ class VioletSettings(Gtk.Window):
     def toggle_battery(self, sw, _):
         val = "1" if sw.get_active() else "0"
         subprocess.Popen(f"echo {val} | sudo tee /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode", shell=True)
+
+    def toggle_ufw(self, sw, _):
+        cmd = "sudo ufw --force enable" if sw.get_active() else "sudo ufw disable"
+        subprocess.Popen(cmd, shell=True)
 
 win = VioletSettings()
 win.connect("destroy", Gtk.main_quit)

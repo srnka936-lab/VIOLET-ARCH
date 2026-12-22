@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+import os
+os.environ["GTK_THEME"] = "Adwaita:dark"
+
+import gi, subprocess
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk
+
+CSS = b"""
+window { background-color: #110e1b; color: #f3e8ff; }
+headerbar { background-color: #1a1429; color: #ffffff; border-bottom: 1px solid #7c3aed; }
+button { background: #261d3b; color: #f3e8ff; border: 1px solid #8b5cf6; border-radius: 6px; padding: 8px 14px; font-weight: bold; }
+button:hover { background: #7c3aed; color: #ffffff; }
+combobox button { background: #1e1833; color: #f3e8ff; border: 1px solid #6d28d9; padding: 6px; }
+"""
+
+SCHEDULES = {
+    "Every Day (daily)": "daily",
+    "Every 3 Days": "*-*-1,4,7,10,13,16,19,22,25,28 03:00:00",
+    "Every Week (weekly)": "weekly",
+    "Manual Only (Disabled)": "manual"
+}
+
+class VioletUpdater(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="VIOLET-ARCH Software Updater")
+        self.set_default_size(540, 320)
+
+        settings = Gtk.Settings.get_default()
+        settings.set_property("gtk-application-prefer-dark-theme", True)
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        header = Gtk.HeaderBar(title="VIOLET-ARCH Updater", subtitle="Automatic & Manual System Updates")
+        header.set_show_close_button(True)
+        self.set_titlebar(header)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        box.set_border_width(22)
+        self.add(box)
+
+        title = Gtk.Label(xalign=0)
+        title.set_markup("<span size='large' weight='bold' foreground='#c084fc'>System & App Update Schedule</span>")
+        box.pack_start(title, False, False, 0)
+
+        desc = Gtk.Label(xalign=0)
+        desc.set_text("Choose how often VIOLET-ARCH automatically updates system packages and Flatpak apps in the background:")
+        desc.set_line_wrap(True)
+        box.pack_start(desc, False, False, 0)
+
+        row = Gtk.Box(spacing=10)
+        lbl = Gtk.Label(label="Update Frequency:", xalign=0)
+        self.combo = Gtk.ComboBoxText()
+        for label in SCHEDULES:
+            self.combo.append_text(label)
+        self.combo.set_active(2)
+        row.pack_start(lbl, True, True, 0)
+        row.pack_start(self.combo, False, False, 0)
+        box.pack_start(row, False, False, 4)
+
+        save_btn = Gtk.Button(label="💾 Save Update Schedule")
+        save_btn.connect("clicked", self.apply_schedule)
+        box.pack_start(save_btn, False, False, 2)
+
+        now_btn = Gtk.Button(label="↻ Check & Install Updates Now")
+        now_btn.connect("clicked", lambda _: subprocess.Popen(["lxterminal", "-e", "sudo pacman -Syu --noconfirm && flatpak update -y 2>/dev/null; read -p 'All packages are up to date! Press Enter...'"]))
+        box.pack_start(now_btn, False, False, 2)
+
+        self.status_lbl = Gtk.Label(xalign=0)
+        self.status_lbl.set_markup("<span size='small' foreground='#a78bfa'>Current schedule: Weekly automatic updates</span>")
+        box.pack_end(self.status_lbl, False, False, 0)
+
+    def apply_schedule(self, _):
+        choice = self.combo.get_active_text()
+        cal = SCHEDULES[choice]
+        if cal == "manual":
+            cmd = "sudo systemctl disable --now violet-update.timer 2>/dev/null || true"
+        else:
+            cmd = (
+                "sudo mkdir -p /etc/systemd/system && "
+                "printf '[Unit]\\nDescription=VIOLET-ARCH Auto Updater\\n\\n[Service]\\nType=oneshot\\nExecStart=/bin/bash -c \"pacman -Syu --noconfirm && flatpak update -y 2>/dev/null\"\\n' | sudo tee /etc/systemd/system/violet-update.service >/dev/null && "
+                f"printf '[Unit]\\nDescription=VIOLET-ARCH Update Timer\\n\\n[Timer]\\nOnCalendar={cal}\\nPersistent=true\\n\\n[Install]\\nWantedBy=timers.target\\n' | sudo tee /etc/systemd/system/violet-update.timer >/dev/null && "
+                "sudo systemctl daemon-reload && sudo systemctl enable --now violet-update.timer"
+            )
+        subprocess.Popen(cmd, shell=True)
+        self.status_lbl.set_markup(f"<span size='small' foreground='#4ade80'>✓ Saved: {choice}</span>")
+
+win = VioletUpdater()
+win.connect("destroy", Gtk.main_quit)
+win.show_all()
+Gtk.main()
