@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+import os
+os.environ["GTK_THEME"] = "Adwaita:dark"
+
+import gi, subprocess
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk
+
+CSS = b"""
+window { background-color: #110e1b; color: #f3e8ff; }
+headerbar { background-color: #1a1429; color: #ffffff; border-bottom: 1px solid #7c3aed; }
+entry { background-color: #1e1833; color: #ffffff; border: 1px solid #7c3aed; border-radius: 6px; padding: 6px 10px; }
+button { background: #261d3b; color: #f3e8ff; border: 1px solid #8b5cf6; border-radius: 6px; padding: 6px 12px; font-weight: bold; }
+button:hover { background: #7c3aed; color: #ffffff; }
+#remove-btn { background: #3b1828; border-color: #f43f5e; color: #fecdd3; }
+#remove-btn:hover { background: #e11d48; color: #ffffff; }
+list row { background-color: #171326; border-bottom: 1px solid #251e3d; padding: 8px; }
+"""
+
+FEATURED_APPS = [
+    ("Steam", "steam", "pacman", "PC gaming platform with Proton Windows game support"),
+    ("Lutris", "lutris", "pacman", "Open gaming platform for Epic, GOG, EA & emulators"),
+    ("Roblox (Sober)", "org.vinegarhq.Sober", "flatpak", "Native Linux Roblox client via Flathub"),
+    ("MangoHud", "mangohud", "pacman", "In-game FPS, temperature & frame-time overlay"),
+    ("Firefox", "firefox", "pacman", "Fast open-source web browser by Mozilla"),
+    ("Chromium", "chromium", "pacman", "Lightweight open-source Google Chrome base"),
+    ("Discord", "discord", "pacman", "Voice, video & text chat for gamers"),
+    ("OBS Studio", "obs-studio", "pacman", "Screen recording & live streaming software"),
+    ("LibreOffice", "libreoffice-fresh", "pacman", "Full Word, Excel & PowerPoint compatible office suite"),
+    ("VLC Media Player", "vlc", "pacman", "Universal multimedia player for all video/audio files"),
+    ("GIMP", "gimp", "pacman", "Advanced image editor & photo manipulation tool"),
+    ("qBittorrent", "qbittorrent", "pacman", "Lightweight open-source BitTorrent client"),
+]
+
+class VioletStore(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="VIOLET-ARCH App Store & Software Manager")
+        self.set_default_size(760, 520)
+
+        settings = Gtk.Settings.get_default()
+        settings.set_property("gtk-application-prefer-dark-theme", True)
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        header = Gtk.HeaderBar(title="VIOLET-ARCH App Store", subtitle="Install & Remove Software")
+        header.set_show_close_button(True)
+        self.set_titlebar(header)
+
+        upd_btn = Gtk.Button(label="↻ Update All System Apps")
+        upd_btn.connect("clicked", lambda _: self.run_term("sudo pacman -Syu --noconfirm && flatpak update -y 2>/dev/null; read -p 'System Updated! Press Enter...'"))
+        header.pack_end(upd_btn)
+
+        vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        vbox.set_border_width(14)
+        self.add(vbox)
+
+        # Search Bar (Searches Arch Repo + Installed Packages)
+        s_box = Gtk.Box(spacing=8)
+        self.search_entry = Gtk.Entry()
+        self.search_entry.set_placeholder_text("Search any Arch package name to install or remove (e.g. blender, wine, krita)...")
+        self.search_entry.connect("activate", self.on_search)
+        s_btn = Gtk.Button(label="Search Repo")
+        s_btn.connect("clicked", self.on_search)
+        inst_btn = Gtk.Button(label="Show Installed")
+        inst_btn.connect("clicked", self.show_installed)
+        reset_btn = Gtk.Button(label="Featured")
+        reset_btn.connect("clicked", lambda _: self.populate_featured())
+        s_box.pack_start(self.search_entry, True, True, 0)
+        s_box.pack_start(s_btn, False, False, 0)
+        s_box.pack_start(inst_btn, False, False, 0)
+        s_box.pack_start(reset_btn, False, False, 0)
+        vbox.pack_start(s_box, False, False, 0)
+
+        scroll = Gtk.ScrolledWindow()
+        self.listbox = Gtk.ListBox()
+        self.listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+        scroll.add(self.listbox)
+        vbox.pack_start(scroll, True, True, 0)
+
+        self.populate_featured()
+
+    def is_installed(self, pkg, kind):
+        if kind == "flatpak":
+            return subprocess.call(f"flatpak list --app | grep -q '{pkg}'", shell=True) == 0
+        return subprocess.call(f"pacman -Qi '{pkg}' >/dev/null 2>&1", shell=True) == 0
+
+    def populate_featured(self):
+        for child in self.listbox.get_children(): self.listbox.remove(child)
+        for name, pkg, kind, desc in FEATURED_APPS:
+            self.add_app_row(name, pkg, kind, desc)
+        self.listbox.show_all()
+
+    def on_search(self, _):
+        q = self.search_entry.get_text().strip()
+        if not q:
+            self.populate_featured()
+            return
+        for child in self.listbox.get_children(): self.listbox.remove(child)
+        try:
+            out = subprocess.check_output(f"pacman -Ss '{q}' | paste - - | head -n 25", shell=True).decode()
+            for line in out.strip().splitlines():
+                parts = line.split("\t")
+                header = parts[0].split()[0].split("/")[-1]
+                desc = parts[1].strip() if len(parts) > 1 else "Arch Linux package"
+                self.add_app_row(header, header, "pacman", desc)
+        except Exception:
+            pass
+        self.listbox.show_all()
+
+    def show_installed(self, _):
+        for child in self.listbox.get_children(): self.listbox.remove(child)
+        try:
+            out = subprocess.check_output("pacman -Qqe | head -n 40", shell=True).decode()
+            for pkg in out.strip().splitlines():
+                self.add_app_row(pkg, pkg, "pacman", "Installed package on this system")
+        except Exception:
+            pass
+        self.listbox.show_all()
+
+    def add_app_row(self, name, pkg, kind, desc):
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        t = Gtk.Label(xalign=0); t.set_markup(f"<b>{name}</b>  <span size='small' foreground='#8b5cf6'>[{kind}]</span>")
+        d = Gtk.Label(xalign=0); d.set_markup(f"<span size='small' foreground='#c4b5fd'>{desc}</span>")
+        vbox.pack_start(t, False, False, 0); vbox.pack_start(d, False, False, 0)
+        row.pack_start(vbox, True, True, 0)
+
+        installed = self.is_installed(pkg, kind)
+        if installed:
+            rm_btn = Gtk.Button(label="Remove ✕")
+            rm_btn.set_name("remove-btn")
+            cmd = f"flatpak uninstall -y {pkg}" if kind == "flatpak" else f"sudo pacman -Rns --noconfirm {pkg}"
+            rm_btn.connect("clicked", lambda _, c=cmd: self.run_term(f"{c}; read -p 'Removed! Press Enter...'"))
+            row.pack_end(rm_btn, False, False, 0)
+        else:
+            in_btn = Gtk.Button(label="Install ↓")
+            if kind == "flatpak":
+                cmd = f"flatpak remote-add --if-not-exists flathub https://flathub.org && flatpak install -y flathub {pkg}"
+            else:
+                cmd = f"sudo sed -i '/^#\\[multilib\\]/,/^#Include/ s/^#//' /etc/pacman.conf && sudo pacman -Sy --noconfirm {pkg}"
+            in_btn.connect("clicked", lambda _, c=cmd: self.run_term(f"{c}; read -p 'Installed! Press Enter...'"))
+            row.pack_end(in_btn, False, False, 0)
+
+        self.listbox.add(row)
+
+    def run_term(self, cmd):
+        subprocess.Popen(["lxterminal", "-e", cmd])
+
+win = VioletStore()
+win.connect("destroy", Gtk.main_quit)
+win.show_all()
+Gtk.main()

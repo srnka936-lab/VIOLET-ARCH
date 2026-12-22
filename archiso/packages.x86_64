@@ -58,3 +58,5 @@ htop
 nano
 sudo
 intel-undervolt
+base-devel
+git
