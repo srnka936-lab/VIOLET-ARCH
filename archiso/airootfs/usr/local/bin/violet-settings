@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-import gi, subprocess, os
+import gi, subprocess
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk
 
 CSS = b"""
-window { background-color: #13111c; color: #f0e6ff; }
-headerbar { background-color: #1d182b; color: #ffffff; border-bottom: 1px solid #6d28d9; }
-stacksidebar list { background-color: #181424; }
+window { background-color: #110e1b; color: #f3e8ff; }
+headerbar { background-color: #1a1429; color: #ffffff; border-bottom: 1px solid #7c3aed; }
+stacksidebar list { background-color: #151122; }
 stacksidebar row { padding: 12px; color: #c4b5fd; }
-stacksidebar row:selected { background-color: #6d28d9; color: #ffffff; }
-button { background: #2a223d; color: #f0e6ff; border: 1px solid #7c3aed; border-radius: 6px; padding: 8px 14px; }
+stacksidebar row:selected { background-color: #7c3aed; color: #ffffff; }
+button { background: #261d3b; color: #f3e8ff; border: 1px solid #8b5cf6; border-radius: 6px; padding: 8px 14px; }
 button:hover { background: #7c3aed; color: #ffffff; }
 switch:checked { background-color: #8b5cf6; }
 """
@@ -17,14 +17,13 @@ switch:checked { background-color: #8b5cf6; }
 class VioletSettings(Gtk.Window):
     def __init__(self):
         super().__init__(title="VIOLET-ARCH Control Center")
-        self.set_default_size(680, 440)
-        self.set_border_width(0)
+        self.set_default_size(700, 460)
 
         provider = Gtk.CssProvider()
         provider.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
-        header = Gtk.HeaderBar(title="VIOLET-ARCH Settings", subtitle="System & Gaming Control Center")
+        header = Gtk.HeaderBar(title="VIOLET-ARCH Settings", subtitle="v0.1 Beta • Obsidian Violet")
         header.set_show_close_button(True)
         self.set_titlebar(header)
 
@@ -35,28 +34,35 @@ class VioletSettings(Gtk.Window):
         stack.set_transition_type(Gtk.StackTransitionType.SLIDE_UP_DOWN)
         sidebar = Gtk.StackSidebar()
         sidebar.set_stack(stack)
-        sidebar.set_size_request(180, -1)
+        sidebar.set_size_request(185, -1)
 
         hbox.pack_start(sidebar, False, False, 0)
         hbox.pack_start(stack, True, True, 0)
 
-        # Tab 1: Gaming & Performance
+        # Tab 1: Gaming & Boost
         g_box = self.make_page("Gaming & Performance Tweaks")
         g_box.pack_start(self.make_switch_row("CPU Performance Boost", "Locks CPU cores to max frequency for gaming", self.toggle_cpu), False, False, 6)
         g_box.pack_start(self.make_switch_row("ZRAM Compressed Memory (4GB)", "Expands usable RAM via fast in-memory compression", self.toggle_zram), False, False, 6)
         g_box.pack_start(self.make_switch_row("Desktop Compositor (Picom)", "Shadows & transparency (Turn OFF for max FPS)", self.toggle_picom, default=True), False, False, 6)
-        g_box.pack_start(self.make_btn_row("Install Full Gaming Suite", "Installs Steam, Lutris, Wine & MangoHud FPS overlay", "lxterminal -e 'sudo pacman -Sy --noconfirm steam lutris wine mangohud; read -p \"Done! Press Enter...\"'"), False, False, 6)
+        g_box.pack_start(self.make_btn_row("Install Full Gaming Suite", "Enables 32-bit multilib & installs Steam, Lutris, Wine & MangoHud", "lxterminal -e 'sudo sed -i \"/^#\\[multilib\\]/,/^#Include/ s/^#//\" /etc/pacman.conf && sudo pacman -Sy --noconfirm steam lutris wine mangohud; read -p \"Gaming Suite Installed! Press Enter...\"'"), False, False, 6)
         stack.add_titled(g_box, "gaming", "Gaming & Boost")
 
-        # Tab 2: Hardware & GPU
+        # Tab 2: Software & Browsers
+        b_box = self.make_page("Browsers & Extra Apps")
+        b_box.pack_start(self.make_btn_row("Install Firefox", "Fast, standard open-source web browser", "lxterminal -e 'sudo pacman -Sy --noconfirm firefox; read -p \"Done! Press Enter...\"'"), False, False, 6)
+        b_box.pack_start(self.make_btn_row("Install Chromium", "Lightweight open-source Chrome base", "lxterminal -e 'sudo pacman -Sy --noconfirm chromium; read -p \"Done! Press Enter...\"'"), False, False, 6)
+        b_box.pack_start(self.make_btn_row("Install Discord", "Voice & text chat for gaming", "lxterminal -e 'sudo pacman -Sy --noconfirm discord; read -p \"Done! Press Enter...\"'"), False, False, 6)
+        stack.add_titled(b_box, "apps", "Apps & Browsers")
+
+        # Tab 3: Hardware & GPU
         h_box = self.make_page("Graphics & Laptop Hardware")
-        h_box.pack_start(self.make_btn_row("Install NVIDIA Drivers", "Downloads proprietary NVIDIA drivers for GeForce GPUs", "lxterminal -e 'sudo pacman -Sy --noconfirm nvidia nvidia-utils lib32-nvidia-utils; read -p \"Done! Reboot to apply...\"'"), False, False, 6)
+        h_box.pack_start(self.make_btn_row("Install NVIDIA Drivers", "Downloads proprietary NVIDIA drivers for GeForce GPUs", "lxterminal -e 'sudo sed -i \"/^#\\[multilib\\]/,/^#Include/ s/^#//\" /etc/pacman.conf && sudo pacman -Sy --noconfirm nvidia nvidia-utils lib32-nvidia-utils; read -p \"Done! Reboot to apply...\"'"), False, False, 6)
         h_box.pack_start(self.make_switch_row("Lenovo Battery Saver (60% Cap)", "Protects battery health when gaming plugged in", self.toggle_battery), False, False, 6)
         h_box.pack_start(self.make_btn_row("System Monitor (htop)", "View live CPU, RAM & process usage", "lxterminal -e htop"), False, False, 6)
         stack.add_titled(h_box, "hardware", "Hardware & GPU")
 
-        # Tab 3: Input & System
-        s_box = self.make_page("Keyboard, Audio & Network")
+        # Tab 4: System & Input
+        s_box = self.make_page("Keyboard, Audio & Dual-Boot")
         kb_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         kb_lbl = Gtk.Label(label="Keyboard Layout:", xalign=0)
         kb_row.pack_start(kb_lbl, True, True, 0)

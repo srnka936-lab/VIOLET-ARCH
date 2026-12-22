@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_config xmlns="http://openbox.org">
+  <theme>
+    <name>Obsidian-Violet</name>
+    <titleLayout>NLIMC</titleLayout>
+    <keepBorder>yes</keepBorder>
+  </theme>
+  <desktops>
+    <number>2</number>
+  </desktops>
+  <keyboard>
+    <keybind key="Super_L">
+      <action name="Execute"><command>rofi -show drun</command></action>
+    </keybind>
+    <keybind key="A-F4">
+      <action name="Close"/>
+    </keybind>
+  </keyboard>
+</openbox_config>

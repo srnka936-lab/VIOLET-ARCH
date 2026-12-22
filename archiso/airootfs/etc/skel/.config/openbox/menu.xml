@@ -6,7 +6,6 @@
     <separator />
     <item label="Terminal"><action name="Execute"><command>lxterminal</command></action></item>
     <item label="File Manager"><action name="Execute"><command>pcmanfm</command></action></item>
-    <item label="Web Browser"><action name="Execute"><command>firefox</command></action></item>
     <separator />
     <item label="Partition Manager (GParted)"><action name="Execute"><command>sudo gparted</command></action></item>
     <item label="Install VIOLET-ARCH"><action name="Execute"><command>lxterminal -e sudo archinstall</command></action></item>

@@ -1,4 +1,4 @@
-name: Build VIOLET-ARCH ISO
+name: Build VIOLET-ARCH Beta ISO
 
 on:
   workflow_dispatch:
@@ -15,12 +15,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Install archiso and build VIOLET-ARCH v2 ISO
+      - name: Install archiso and build trimmed VIOLET-ARCH Beta ISO
         run: |
           pacman -Syu --noconfirm archiso
           cp -r /usr/share/archiso/configs/releng /tmp/violet-profile
           cp archiso/packages.x86_64 /tmp/violet-profile/packages.x86_64
           cp -r archiso/airootfs/* /tmp/violet-profile/airootfs/
+
+          # Strip heavy datacenter-only firmware inside customize_airootfs.sh to save ~250MB
+          cat << 'INNER' >> /tmp/violet-profile/airootfs/root/customize_airootfs.sh
+          rm -rf /usr/lib/firmware/{netronome,liquidio,mellanox,qed,cxgb4,bnx2x}
+          INNER
+          chmod +x /tmp/violet-profile/airootfs/root/customize_airootfs.sh
 
           # Create live user 'violet' with passwordless sudo & LightDM auto-login
           echo "violet:x:1000:1000:VIOLET Live User:/home/violet:/bin/bash" >> /tmp/violet-profile/airootfs/etc/passwd
@@ -37,15 +43,16 @@ jobs:
           ln -sf /usr/lib/systemd/system/lightdm.service /tmp/violet-profile/airootfs/etc/systemd/system/display-manager.service
           ln -sf /usr/lib/systemd/system/NetworkManager.service /tmp/violet-profile/airootfs/etc/systemd/system/multi-user.target.wants/NetworkManager.service
 
-          # Set custom VIOLET-ARCH branding
-          sed -i 's/iso_name="archlinux"/iso_name="violet-arch"/' /tmp/violet-profile/profiledef.sh
+          # Set VIOLET-ARCH branding & maximum zstd compression for smaller download
+          sed -i 's/iso_name="archlinux"/iso_name="violet-arch-beta"/' /tmp/violet-profile/profiledef.sh
           sed -i 's/iso_label="ARCH_/iso_label="VIOLET_/' /tmp/violet-profile/profiledef.sh
-          echo 'PRETTY_NAME="VIOLET-ARCH Gaming OS"' > /tmp/violet-profile/airootfs/etc/os-release
+          sed -i "s/-Xcompression-level 15/-Xcompression-level 19/g" /tmp/violet-profile/profiledef.sh
+          echo 'PRETTY_NAME="VIOLET-ARCH Beta"' > /tmp/violet-profile/airootfs/etc/os-release
 
           mkarchiso -v -w /tmp/work -o /tmp/out /tmp/violet-profile
 
-      - name: Upload VIOLET-ARCH ISO
+      - name: Upload VIOLET-ARCH Beta ISO
         uses: actions/upload-artifact@v5
         with:
-          name: VIOLET-ARCH-ISO
+          name: VIOLET-ARCH-BETA-ISO
           path: /tmp/out/*.iso

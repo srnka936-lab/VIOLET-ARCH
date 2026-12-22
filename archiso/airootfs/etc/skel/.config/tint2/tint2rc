@@ -1,0 +1,36 @@
+rounded = 0
+border_width = 1
+background_color = #110e1b 92
+border_color = #6d28d9 100
+
+rounded = 4
+border_width = 1
+background_color = #2a2142 100
+border_color = #8b5cf6 100
+
+panel_items = LTSC
+panel_size = 100% 30
+panel_margin = 0 0
+panel_padding = 6 2 6
+panel_background_id = 1
+panel_position = top center horizontal
+panel_layer = top
+
+launcher_padding = 4 2 4
+launcher_background_id = 0
+launcher_icon_size = 18
+launcher_item_app = /usr/share/applications/violet-settings.desktop
+
+taskbar_mode = single_desktop
+taskbar_padding = 4 2 4
+taskbar_active_background_id = 2
+task_font = Sans Bold 9
+task_font_color = #f3e8ff 100
+
+systray_padding = 6 2 6
+systray_icon_size = 18
+
+time1_format = %H:%M  %d.%m.%Y
+time1_font = Sans Bold 9
+clock_font_color = #d8b4fe 100
+clock_padding = 8 2

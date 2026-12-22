@@ -1,0 +1,30 @@
+configuration {
+    modi: "drun,run";
+    show-icons: true;
+    icon-theme: "Papirus-Dark";
+}
+* {
+    bg: #131020;
+    bg-alt: #1e1833;
+    fg: #f3e8ff;
+    accent: #8b5cf6;
+    background-color: @bg;
+    text-color: @fg;
+}
+window {
+    border: 2px;
+    border-color: @accent;
+    border-radius: 8px;
+    width: 460px;
+    padding: 12px;
+}
+entry {
+    background-color: @bg-alt;
+    padding: 8px;
+    border-radius: 4px;
+}
+element selected {
+    background-color: @accent;
+    text-color: #ffffff;
+    border-radius: 4px;
+}
