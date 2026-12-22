@@ -17,4 +17,5 @@ pcmanfm --desktop --profile default &
 picom -b &
 tint2 &
 nm-applet &
+xsetroot -cursor_name left_ptr &
 exec openbox-session
