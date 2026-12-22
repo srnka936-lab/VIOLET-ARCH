@@ -13,7 +13,7 @@ panel_size = 100% 30
 panel_margin = 0 0
 panel_padding = 6 2 6
 panel_background_id = 1
-panel_position = top center horizontal
+panel_position = bottom center horizontal
 panel_layer = top
 
 launcher_padding = 4 2 4

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import gi, subprocess
+import gi, subprocess, os
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk
 
@@ -7,23 +7,24 @@ CSS = b"""
 window { background-color: #110e1b; color: #f3e8ff; }
 headerbar { background-color: #1a1429; color: #ffffff; border-bottom: 1px solid #7c3aed; }
 stacksidebar list { background-color: #151122; }
-stacksidebar row { padding: 12px; color: #c4b5fd; }
-stacksidebar row:selected { background-color: #7c3aed; color: #ffffff; }
-button { background: #261d3b; color: #f3e8ff; border: 1px solid #8b5cf6; border-radius: 6px; padding: 8px 14px; }
+stacksidebar row { padding: 11px 14px; color: #c4b5fd; }
+stacksidebar row:selected { background-color: #7c3aed; color: #ffffff; font-weight: bold; }
+button { background: #261d3b; color: #f3e8ff; border: 1px solid #8b5cf6; border-radius: 6px; padding: 7px 14px; }
 button:hover { background: #7c3aed; color: #ffffff; }
 switch:checked { background-color: #8b5cf6; }
+combobox button { background: #1e1833; color: #f3e8ff; border: 1px solid #6d28d9; }
 """
 
 class VioletSettings(Gtk.Window):
     def __init__(self):
         super().__init__(title="VIOLET-ARCH Control Center")
-        self.set_default_size(700, 460)
+        self.set_default_size(760, 500)
 
         provider = Gtk.CssProvider()
         provider.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
-        header = Gtk.HeaderBar(title="VIOLET-ARCH Settings", subtitle="v0.1 Beta • Obsidian Violet")
+        header = Gtk.HeaderBar(title="VIOLET-ARCH Settings", subtitle="v0.3 Beta • System & Gaming Control Center")
         header.set_show_close_button(True)
         self.set_titlebar(header)
 
@@ -34,77 +35,114 @@ class VioletSettings(Gtk.Window):
         stack.set_transition_type(Gtk.StackTransitionType.SLIDE_UP_DOWN)
         sidebar = Gtk.StackSidebar()
         sidebar.set_stack(stack)
-        sidebar.set_size_request(185, -1)
+        sidebar.set_size_request(200, -1)
 
         hbox.pack_start(sidebar, False, False, 0)
         hbox.pack_start(stack, True, True, 0)
 
-        # Tab 1: Gaming & Boost
-        g_box = self.make_page("Gaming & Performance Tweaks")
-        g_box.pack_start(self.make_switch_row("CPU Performance Boost", "Locks CPU cores to max frequency for gaming", self.toggle_cpu), False, False, 6)
-        g_box.pack_start(self.make_switch_row("ZRAM Compressed Memory (4GB)", "Expands usable RAM via fast in-memory compression", self.toggle_zram), False, False, 6)
-        g_box.pack_start(self.make_switch_row("Desktop Compositor (Picom)", "Shadows & transparency (Turn OFF for max FPS)", self.toggle_picom, default=True), False, False, 6)
-        g_box.pack_start(self.make_btn_row("Install Full Gaming Suite", "Enables 32-bit multilib & installs Steam, Lutris, Wine & MangoHud", "lxterminal -e 'sudo sed -i \"/^#\\[multilib\\]/,/^#Include/ s/^#//\" /etc/pacman.conf && sudo pacman -Sy --noconfirm steam lutris wine mangohud; read -p \"Gaming Suite Installed! Press Enter...\"'"), False, False, 6)
-        stack.add_titled(g_box, "gaming", "Gaming & Boost")
+        # 1. Appearance & Desktop
+        p_app = self.make_page("Appearance & Desktop")
+        p_app.pack_start(self.make_switch_row("Bottom Taskbar Position", "ON = Bottom bar (Mint/Windows style) • OFF = Top bar", self.toggle_bar_pos, default=True), False, False, 5)
+        p_app.pack_start(self.make_switch_row("Desktop Compositor (Picom)", "Smooth shadows & transparency (Turn OFF for max FPS)", self.toggle_picom, default=True), False, False, 5)
+        p_app.pack_start(self.make_btn_row("Choose Custom Wallpaper", "Pick any PNG or JPG image for your desktop background", self.pick_wallpaper, is_func=True), False, False, 5)
+        p_app.pack_start(self.make_btn_row("Customize Openbox Menu & Shortcuts", "Edit ~/.config/openbox/rc.xml", "lxterminal -e nano ~/.config/openbox/rc.xml"), False, False, 5)
+        stack.add_titled(p_app, "appearance", "🎨 Appearance")
 
-        # Tab 2: Software & Browsers
-        b_box = self.make_page("Browsers & Extra Apps")
-        b_box.pack_start(self.make_btn_row("Install Firefox", "Fast, standard open-source web browser", "lxterminal -e 'sudo pacman -Sy --noconfirm firefox; read -p \"Done! Press Enter...\"'"), False, False, 6)
-        b_box.pack_start(self.make_btn_row("Install Chromium", "Lightweight open-source Chrome base", "lxterminal -e 'sudo pacman -Sy --noconfirm chromium; read -p \"Done! Press Enter...\"'"), False, False, 6)
-        b_box.pack_start(self.make_btn_row("Install Discord", "Voice & text chat for gaming", "lxterminal -e 'sudo pacman -Sy --noconfirm discord; read -p \"Done! Press Enter...\"'"), False, False, 6)
-        stack.add_titled(b_box, "apps", "Apps & Browsers")
+        # 2. Gaming & Boost
+        p_gam = self.make_page("Gaming & Performance Tweaks")
+        p_gam.pack_start(self.make_switch_row("CPU Performance Boost", "Locks CPU cores to maximum clock frequency", self.toggle_cpu), False, False, 5)
+        p_gam.pack_start(self.make_switch_row("ZRAM Compressed Memory (4GB)", "Expands usable RAM via fast in-memory compression", self.toggle_zram), False, False, 5)
+        p_gam.pack_start(self.make_btn_row("Install Full Gaming Suite", "Enables 32-bit multilib & installs Steam, Lutris, Wine & MangoHud", "lxterminal -e 'sudo sed -i \"/^#\\[multilib\\]/,/^#Include/ s/^#//\" /etc/pacman.conf && sudo pacman -Sy --noconfirm steam lutris wine mangohud; read -p \"Gaming Suite Installed! Press Enter...\"'"), False, False, 5)
+        stack.add_titled(p_gam, "gaming", "🎮 Gaming & Boost")
 
-        # Tab 3: Hardware & GPU
-        h_box = self.make_page("Graphics & Laptop Hardware")
-        h_box.pack_start(self.make_btn_row("Install NVIDIA Drivers", "Downloads proprietary NVIDIA drivers for GeForce GPUs", "lxterminal -e 'sudo sed -i \"/^#\\[multilib\\]/,/^#Include/ s/^#//\" /etc/pacman.conf && sudo pacman -Sy --noconfirm nvidia nvidia-utils lib32-nvidia-utils; read -p \"Done! Reboot to apply...\"'"), False, False, 6)
-        h_box.pack_start(self.make_switch_row("Lenovo Battery Saver (60% Cap)", "Protects battery health when gaming plugged in", self.toggle_battery), False, False, 6)
-        h_box.pack_start(self.make_btn_row("System Monitor (htop)", "View live CPU, RAM & process usage", "lxterminal -e htop"), False, False, 6)
-        stack.add_titled(h_box, "hardware", "Hardware & GPU")
+        # 3. Display & Monitors
+        p_dis = self.make_page("Display & Screen Settings")
+        res_combo = Gtk.ComboBoxText()
+        for r in ["1920x1080", "1600x900", "1366x768", "1280x720", "1024x768"]:
+            res_combo.append_text(r)
+        res_combo.set_active(0)
+        res_combo.connect("changed", lambda c: subprocess.Popen(f"xrandr -s {c.get_active_text()}", shell=True))
+        p_dis.pack_start(self.make_widget_row("Screen Resolution", "Change display resolution immediately", res_combo), False, False, 5)
+        p_dis.pack_start(self.make_btn_row("Multi-Monitor Layout (ARandR)", "Arrange external monitors & refresh rates visually", "arandr"), False, False, 5)
+        p_dis.pack_start(self.make_switch_row("Keep Screen Awake (Disable Sleep)", "Prevents screen blanking during movies or gaming", self.toggle_dpms), False, False, 5)
+        stack.add_titled(p_dis, "display", "🖥️ Display")
 
-        # Tab 4: System & Input
-        s_box = self.make_page("Keyboard, Audio & Dual-Boot")
-        kb_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        kb_lbl = Gtk.Label(label="Keyboard Layout:", xalign=0)
-        kb_row.pack_start(kb_lbl, True, True, 0)
-        for layout in ["us", "sk", "cz", "de"]:
+        # 4. Mouse, Touchpad & Keyboard
+        p_inp = self.make_page("Mouse, Touchpad & Keyboard")
+        kb_box = Gtk.Box(spacing=6)
+        for layout in ["us", "sk", "cz", "de", "gb"]:
             btn = Gtk.Button(label=layout.upper())
             btn.connect("clicked", lambda w, l=layout: subprocess.Popen(["setxkbmap", l]))
-            kb_row.pack_start(btn, False, False, 0)
-        s_box.pack_start(kb_row, False, False, 6)
-        s_box.pack_start(self.make_btn_row("Audio Mixer (PipeWire)", "Adjust volume & output devices", "pavucontrol"), False, False, 6)
-        s_box.pack_start(self.make_btn_row("Wi-Fi & Network Connections", "Configure wireless and wired networks", "nm-connection-editor"), False, False, 6)
-        s_box.pack_start(self.make_btn_row("Install VIOLET-ARCH to Disk", "Launch dual-boot partitioner & installer", "lxterminal -e sudo archinstall"), False, False, 6)
-        stack.add_titled(s_box, "system", "System & Input")
+            kb_box.pack_start(btn, False, False, 0)
+        p_inp.pack_start(self.make_widget_row("Keyboard Layout", "Instant keyboard switching", kb_box), False, False, 5)
+        p_inp.pack_start(self.make_switch_row("Touchpad Tap-to-Click", "Enable tapping on laptop touchpads", self.toggle_tap, default=True), False, False, 5)
+        p_inp.pack_start(self.make_switch_row("Natural Scrolling", "Reverse scroll direction (touchscreen style)", self.toggle_nat_scroll), False, False, 5)
+        stack.add_titled(p_inp, "input", "⌨️ Mouse & Keyboard")
+
+        # 5. Hardware & Power
+        p_hw = self.make_page("Graphics, Battery & Hardware")
+        p_hw.pack_start(self.make_btn_row("Install NVIDIA Drivers", "Downloads proprietary NVIDIA drivers for GeForce GPUs", "lxterminal -e 'sudo sed -i \"/^#\\[multilib\\]/,/^#Include/ s/^#//\" /etc/pacman.conf && sudo pacman -Sy --noconfirm nvidia nvidia-utils lib32-nvidia-utils; read -p \"Done! Reboot to apply...\"'"), False, False, 5)
+        p_hw.pack_start(self.make_switch_row("Lenovo Battery Saver (60% Cap)", "Protects battery lifespan when plugged in", self.toggle_battery), False, False, 5)
+        p_hw.pack_start(self.make_btn_row("System Resource Monitor (htop)", "Check live CPU, RAM & process load", "lxterminal -e htop"), False, False, 5)
+        stack.add_titled(p_hw, "hardware", "🔋 Hardware & Power")
+
+        # 6. Network, Audio & Bluetooth
+        p_net = self.make_page("Network, Audio & Bluetooth")
+        p_net.pack_start(self.make_btn_row("Wi-Fi & Ethernet Connections", "Connect to wireless or wired networks", "nm-connection-editor"), False, False, 5)
+        p_net.pack_start(self.make_btn_row("Audio Mixer & Output Devices", "Control volume, speakers & microphones (PipeWire)", "pavucontrol"), False, False, 5)
+        p_net.pack_start(self.make_btn_row("Bluetooth Manager", "Pair controllers, headphones & speakers", "blueman-manager"), False, False, 5)
+        stack.add_titled(p_net, "network", "🌐 Network & Sound")
+
+        # 7. Apps, Office & Installation
+        p_sys = self.make_page("Apps, Office & System Install")
+        p_sys.pack_start(self.make_btn_row("Install LibreOffice Suite", "Full Word, Excel & PowerPoint compatible office suite", "lxterminal -e 'sudo pacman -Sy --noconfirm libreoffice-fresh; read -p \"LibreOffice Installed! Press Enter...\"'"), False, False, 5)
+        p_sys.pack_start(self.make_btn_row("Install Web Browser (Firefox / Chromium)", "Choose and install Firefox & Chromium", "lxterminal -e 'sudo pacman -Sy --noconfirm firefox chromium; read -p \"Done! Press Enter...\"'"), False, False, 5)
+        p_sys.pack_start(self.make_btn_row("Install Discord", "Voice & text chat for gamers", "lxterminal -e 'sudo pacman -Sy --noconfirm discord; read -p \"Done! Press Enter...\"'"), False, False, 5)
+        p_sys.pack_start(self.make_btn_row("Install VIOLET-ARCH to Disk", "Launch graphical dual-boot & system installer", "violet-installer"), False, False, 5)
+        stack.add_titled(p_sys, "system", "📦 Apps & Install")
 
     def make_page(self, title):
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box.set_border_width(20)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.set_border_width(18)
         lbl = Gtk.Label(xalign=0)
         lbl.set_markup(f"<span size='large' weight='bold' foreground='#c084fc'>{title}</span>")
         box.pack_start(lbl, False, False, 4)
         return box
 
-    def make_switch_row(self, title, desc, callback, default=False):
+    def make_widget_row(self, title, desc, widget):
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         t = Gtk.Label(xalign=0); t.set_markup(f"<b>{title}</b>")
         d = Gtk.Label(xalign=0); d.set_markup(f"<span size='small' foreground='#a78bfa'>{desc}</span>")
         vbox.pack_start(t, False, False, 0); vbox.pack_start(d, False, False, 0)
-        sw = Gtk.Switch(); sw.set_active(default); sw.set_valign(Gtk.Align.CENTER)
-        sw.connect("notify::active", callback)
-        row.pack_start(vbox, True, True, 0); row.pack_start(sw, False, False, 0)
+        widget.set_valign(Gtk.Align.CENTER)
+        row.pack_start(vbox, True, True, 0); row.pack_start(widget, False, False, 0)
         return row
 
-    def make_btn_row(self, title, desc, cmd):
-        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-        vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        t = Gtk.Label(xalign=0); t.set_markup(f"<b>{title}</b>")
-        d = Gtk.Label(xalign=0); d.set_markup(f"<span size='small' foreground='#a78bfa'>{desc}</span>")
-        vbox.pack_start(t, False, False, 0); vbox.pack_start(d, False, False, 0)
-        btn = Gtk.Button(label="Launch")
-        btn.connect("clicked", lambda w: subprocess.Popen(cmd, shell=True))
-        row.pack_start(vbox, True, True, 0); row.pack_start(btn, False, False, 0)
-        return row
+    def make_switch_row(self, title, desc, callback, default=False):
+        sw = Gtk.Switch(); sw.set_active(default)
+        sw.connect("notify::active", callback)
+        return self.make_widget_row(title, desc, sw)
+
+    def make_btn_row(self, title, desc, action, is_func=False):
+        btn = Gtk.Button(label="Open")
+        if is_func:
+            btn.connect("clicked", action)
+        else:
+            btn.connect("clicked", lambda w: subprocess.Popen(action, shell=True))
+        return self.make_widget_row(title, desc, btn)
+
+    def pick_wallpaper(self, _):
+        dlg = Gtk.FileChooserDialog(title="Select Wallpaper", parent=self, action=Gtk.FileChooserAction.OPEN)
+        dlg.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
+        if dlg.run() == Gtk.ResponseType.OK:
+            path = dlg.get_filename()
+            subprocess.Popen(["pcmanfm", "--set-wallpaper", path])
+        dlg.destroy()
+
+    def toggle_bar_pos(self, sw, _):
+        pos = "bottom" if sw.get_active() else "top"
+        subprocess.Popen(f"sed -i 's/panel_position = .*/panel_position = {pos} center horizontal/' ~/.config/tint2/tint2rc && killall -SIGUSR1 tint2", shell=True)
 
     def toggle_cpu(self, sw, _):
         gov = "performance" if sw.get_active() else "powersave"
@@ -117,10 +155,18 @@ class VioletSettings(Gtk.Window):
             subprocess.Popen("sudo swapoff /dev/zram0", shell=True)
 
     def toggle_picom(self, sw, _):
-        if sw.get_active():
-            subprocess.Popen(["picom", "-b"])
-        else:
-            subprocess.Popen(["pkill", "picom"])
+        subprocess.Popen(["picom", "-b"] if sw.get_active() else ["pkill", "picom"])
+
+    def toggle_dpms(self, sw, _):
+        subprocess.Popen(["xset", "s", "off", "-dpms"] if sw.get_active() else ["xset", "s", "on", "+dpms"])
+
+    def toggle_tap(self, sw, _):
+        val = "1" if sw.get_active() else "0"
+        subprocess.Popen(f"xinput list --name-only | grep -i touchpad | xargs -I{{}} xinput set-prop '{{}}' 'libinput Tapping Enabled' {val}", shell=True)
+
+    def toggle_nat_scroll(self, sw, _):
+        val = "1" if sw.get_active() else "0"
+        subprocess.Popen(f"xinput list --name-only | grep -i touchpad | xargs -I{{}} xinput set-prop '{{}}' 'libinput Natural Scrolling Enabled' {val}", shell=True)
 
     def toggle_battery(self, sw, _):
         val = "1" if sw.get_active() else "0"

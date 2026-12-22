@@ -6,9 +6,12 @@
     <separator />
     <item label="Terminal"><action name="Execute"><command>lxterminal</command></action></item>
     <item label="File Manager"><action name="Execute"><command>pcmanfm</command></action></item>
+    <item label="Music Player (Audacious)"><action name="Execute"><command>audacious</command></action></item>
+    <item label="Video Player (MPV)"><action name="Execute"><command>mpv --player-operation-mode=pseudo-gui</command></action></item>
+    <item label="Photo Viewer (Viewnior)"><action name="Execute"><command>viewnior</command></action></item>
     <separator />
     <item label="Partition Manager (GParted)"><action name="Execute"><command>sudo gparted</command></action></item>
-    <item label="Install VIOLET-ARCH"><action name="Execute"><command>lxterminal -e sudo archinstall</command></action></item>
+    <item label="Install VIOLET-ARCH"><action name="Execute"><command>violet-installer</command></action></item>
     <separator />
     <item label="Reboot"><action name="Execute"><command>systemctl reboot</command></action></item>
     <item label="Shutdown"><action name="Execute"><command>systemctl poweroff</command></action></item>
