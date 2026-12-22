@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+import gi, subprocess, os
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk
+
+CSS = b"""
+window { background-color: #13111c; color: #f0e6ff; }
+headerbar { background-color: #1d182b; color: #ffffff; border-bottom: 1px solid #6d28d9; }
+stacksidebar list { background-color: #181424; }
+stacksidebar row { padding: 12px; color: #c4b5fd; }
+stacksidebar row:selected { background-color: #6d28d9; color: #ffffff; }
+button { background: #2a223d; color: #f0e6ff; border: 1px solid #7c3aed; border-radius: 6px; padding: 8px 14px; }
+button:hover { background: #7c3aed; color: #ffffff; }
+switch:checked { background-color: #8b5cf6; }
+"""
+
+class VioletSettings(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="VIOLET-ARCH Control Center")
+        self.set_default_size(680, 440)
+        self.set_border_width(0)
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        header = Gtk.HeaderBar(title="VIOLET-ARCH Settings", subtitle="System & Gaming Control Center")
+        header.set_show_close_button(True)
+        self.set_titlebar(header)
+
+        hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        self.add(hbox)
+
+        stack = Gtk.Stack()
+        stack.set_transition_type(Gtk.StackTransitionType.SLIDE_UP_DOWN)
+        sidebar = Gtk.StackSidebar()
+        sidebar.set_stack(stack)
+        sidebar.set_size_request(180, -1)
+
+        hbox.pack_start(sidebar, False, False, 0)
+        hbox.pack_start(stack, True, True, 0)
+
+        # Tab 1: Gaming & Performance
+        g_box = self.make_page("Gaming & Performance Tweaks")
+        g_box.pack_start(self.make_switch_row("CPU Performance Boost", "Locks CPU cores to max frequency for gaming", self.toggle_cpu), False, False, 6)
+        g_box.pack_start(self.make_switch_row("ZRAM Compressed Memory (4GB)", "Expands usable RAM via fast in-memory compression", self.toggle_zram), False, False, 6)
+        g_box.pack_start(self.make_switch_row("Desktop Compositor (Picom)", "Shadows & transparency (Turn OFF for max FPS)", self.toggle_picom, default=True), False, False, 6)
+        g_box.pack_start(self.make_btn_row("Install Full Gaming Suite", "Installs Steam, Lutris, Wine & MangoHud FPS overlay", "lxterminal -e 'sudo pacman -Sy --noconfirm steam lutris wine mangohud; read -p \"Done! Press Enter...\"'"), False, False, 6)
+        stack.add_titled(g_box, "gaming", "Gaming & Boost")
+
+        # Tab 2: Hardware & GPU
+        h_box = self.make_page("Graphics & Laptop Hardware")
+        h_box.pack_start(self.make_btn_row("Install NVIDIA Drivers", "Downloads proprietary NVIDIA drivers for GeForce GPUs", "lxterminal -e 'sudo pacman -Sy --noconfirm nvidia nvidia-utils lib32-nvidia-utils; read -p \"Done! Reboot to apply...\"'"), False, False, 6)
+        h_box.pack_start(self.make_switch_row("Lenovo Battery Saver (60% Cap)", "Protects battery health when gaming plugged in", self.toggle_battery), False, False, 6)
+        h_box.pack_start(self.make_btn_row("System Monitor (htop)", "View live CPU, RAM & process usage", "lxterminal -e htop"), False, False, 6)
+        stack.add_titled(h_box, "hardware", "Hardware & GPU")
+
+        # Tab 3: Input & System
+        s_box = self.make_page("Keyboard, Audio & Network")
+        kb_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        kb_lbl = Gtk.Label(label="Keyboard Layout:", xalign=0)
+        kb_row.pack_start(kb_lbl, True, True, 0)
+        for layout in ["us", "sk", "cz", "de"]:
+            btn = Gtk.Button(label=layout.upper())
+            btn.connect("clicked", lambda w, l=layout: subprocess.Popen(["setxkbmap", l]))
+            kb_row.pack_start(btn, False, False, 0)
+        s_box.pack_start(kb_row, False, False, 6)
+        s_box.pack_start(self.make_btn_row("Audio Mixer (PipeWire)", "Adjust volume & output devices", "pavucontrol"), False, False, 6)
+        s_box.pack_start(self.make_btn_row("Wi-Fi & Network Connections", "Configure wireless and wired networks", "nm-connection-editor"), False, False, 6)
+        s_box.pack_start(self.make_btn_row("Install VIOLET-ARCH to Disk", "Launch dual-boot partitioner & installer", "lxterminal -e sudo archinstall"), False, False, 6)
+        stack.add_titled(s_box, "system", "System & Input")
+
+    def make_page(self, title):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.set_border_width(20)
+        lbl = Gtk.Label(xalign=0)
+        lbl.set_markup(f"<span size='large' weight='bold' foreground='#c084fc'>{title}</span>")
+        box.pack_start(lbl, False, False, 4)
+        return box
+
+    def make_switch_row(self, title, desc, callback, default=False):
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        t = Gtk.Label(xalign=0); t.set_markup(f"<b>{title}</b>")
+        d = Gtk.Label(xalign=0); d.set_markup(f"<span size='small' foreground='#a78bfa'>{desc}</span>")
+        vbox.pack_start(t, False, False, 0); vbox.pack_start(d, False, False, 0)
+        sw = Gtk.Switch(); sw.set_active(default); sw.set_valign(Gtk.Align.CENTER)
+        sw.connect("notify::active", callback)
+        row.pack_start(vbox, True, True, 0); row.pack_start(sw, False, False, 0)
+        return row
+
+    def make_btn_row(self, title, desc, cmd):
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        t = Gtk.Label(xalign=0); t.set_markup(f"<b>{title}</b>")
+        d = Gtk.Label(xalign=0); d.set_markup(f"<span size='small' foreground='#a78bfa'>{desc}</span>")
+        vbox.pack_start(t, False, False, 0); vbox.pack_start(d, False, False, 0)
+        btn = Gtk.Button(label="Launch")
+        btn.connect("clicked", lambda w: subprocess.Popen(cmd, shell=True))
+        row.pack_start(vbox, True, True, 0); row.pack_start(btn, False, False, 0)
+        return row
+
+    def toggle_cpu(self, sw, _):
+        gov = "performance" if sw.get_active() else "powersave"
+        subprocess.Popen(f"echo {gov} | sudo tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor", shell=True)
+
+    def toggle_zram(self, sw, _):
+        if sw.get_active():
+            subprocess.Popen("sudo modprobe zram && echo 4G | sudo tee /sys/block/zram0/disksize && sudo mkswap /dev/zram0 && sudo swapon /dev/zram0", shell=True)
+        else:
+            subprocess.Popen("sudo swapoff /dev/zram0", shell=True)
+
+    def toggle_picom(self, sw, _):
+        if sw.get_active():
+            subprocess.Popen(["picom", "-b"])
+        else:
+            subprocess.Popen(["pkill", "picom"])
+
+    def toggle_battery(self, sw, _):
+        val = "1" if sw.get_active() else "0"
+        subprocess.Popen(f"echo {val} | sudo tee /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode", shell=True)
+
+win = VioletSettings()
+win.connect("destroy", Gtk.main_quit)
+win.show_all()
+Gtk.main()
