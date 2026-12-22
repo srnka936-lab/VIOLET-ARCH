@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=VIOLET-ARCH Settings
+Comment=Gaming & System Control Center
+Exec=violet-settings
+Icon=preferences-system
+Terminal=false
+Type=Application

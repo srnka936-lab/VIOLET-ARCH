@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+import gi, subprocess, json, os
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk
+
+CSS = b"""
+window { background-color: #131020; color: #f3e8ff; }
+headerbar { background-color: #1a1429; color: #ffffff; border-bottom: 1px solid #7c3aed; }
+button { background: #261d3b; color: #f3e8ff; border: 1px solid #8b5cf6; border-radius: 6px; padding: 8px 16px; font-weight: bold; }
+button:hover { background: #7c3aed; color: #ffffff; }
+entry, combobox button { background: #1e1833; color: #ffffff; border: 1px solid #6d28d9; padding: 6px; }
+"""
+
+class VioletInstaller(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Install VIOLET-ARCH")
+        self.set_default_size(680, 460)
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        header = Gtk.HeaderBar(title="Install VIOLET-ARCH", subtitle="Graphical System & Dual-Boot Wizard")
+        header.set_show_close_button(True)
+        self.set_titlebar(header)
+
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
+        self.add(self.stack)
+
+        # Step 1: Welcome, Keyboard & Timezone
+        p1 = self.make_step("Step 1 of 3: Region & Keyboard", "Choose your keyboard layout and timezone:")
+        self.kb_combo = Gtk.ComboBoxText()
+        for k in ["us", "sk", "cz", "de", "gb"]: self.kb_combo.append_text(k)
+        self.kb_combo.set_active(0)
+        self.tz_entry = Gtk.Entry(); self.tz_entry.set_text("Europe/Bratislava")
+        p1.pack_start(self.row("Keyboard Layout:", self.kb_combo), False, False, 6)
+        p1.pack_start(self.row("Timezone:", self.tz_entry), False, False, 6)
+        b1 = Gtk.Button(label="Next: Disk & Dual-Boot →")
+        b1.connect("clicked", lambda _: self.stack.set_visible_child_name("step2"))
+        p1.pack_end(b1, False, False, 6)
+        self.stack.add_named(p1, "step1")
+
+        # Step 2: Partition & Dual-Boot
+        p2 = self.make_step("Step 2 of 3: Disk & Dual-Boot Setup", "To dual-boot alongside Linux Mint or Windows, click 'Open GParted' first to shrink your main drive and create free space, or select an existing partition below:")
+        gp_btn = Gtk.Button(label="Open GParted Partition Manager")
+        gp_btn.connect("clicked", lambda _: subprocess.Popen(["sudo", "gparted"]))
+        p2.pack_start(gp_btn, False, False, 6)
+
+        self.part_combo = Gtk.ComboBoxText()
+        self.refresh_parts()
+        ref_btn = Gtk.Button(label="↻ Refresh Partitions")
+        ref_btn.connect("clicked", lambda _: self.refresh_parts())
+        p2.pack_start(self.row("Target Root Partition (will be formatted ext4):", self.part_combo), False, False, 6)
+        p2.pack_start(ref_btn, False, False, 4)
+
+        nav2 = Gtk.Box(spacing=8)
+        back2 = Gtk.Button(label="← Back")
+        back2.connect("clicked", lambda _: self.stack.set_visible_child_name("step1"))
+        next2 = Gtk.Button(label="Next: User Account →")
+        next2.connect("clicked", lambda _: self.stack.set_visible_child_name("step3"))
+        nav2.pack_start(back2, False, False, 0); nav2.pack_end(next2, False, False, 0)
+        p2.pack_end(nav2, False, False, 6)
+        self.stack.add_named(p2, "step2")
+
+        # Step 3: User Account & Install
+        p3 = self.make_step("Step 3 of 3: Create Your Account", "Enter your username, password, and PC name:")
+        self.user_entry = Gtk.Entry(); self.user_entry.set_text("violet")
+        self.pass_entry = Gtk.Entry(); self.pass_entry.set_visibility(False); self.pass_entry.set_text("violet")
+        self.host_entry = Gtk.Entry(); self.host_entry.set_text("violet-pc")
+        p3.pack_start(self.row("Username:", self.user_entry), False, False, 4)
+        p3.pack_start(self.row("Password:", self.pass_entry), False, False, 4)
+        p3.pack_start(self.row("Computer Hostname:", self.host_entry), False, False, 4)
+
+        nav3 = Gtk.Box(spacing=8)
+        back3 = Gtk.Button(label="← Back")
+        back3.connect("clicked", lambda _: self.stack.set_visible_child_name("step2"))
+        inst_btn = Gtk.Button(label="Install VIOLET-ARCH Now ✓")
+        inst_btn.connect("clicked", self.run_install)
+        nav3.pack_start(back3, False, False, 0); nav3.pack_end(inst_btn, False, False, 0)
+        p3.pack_end(nav3, False, False, 6)
+        self.stack.add_named(p3, "step3")
+
+    def make_step(self, title, desc):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.set_border_width(22)
+        t = Gtk.Label(xalign=0); t.set_markup(f"<span size='x-large' weight='bold' foreground='#c084fc'>{title}</span>")
+        d = Gtk.Label(xalign=0); d.set_text(desc); d.set_line_wrap(True)
+        box.pack_start(t, False, False, 0); box.pack_start(d, False, False, 6)
+        return box
+
+    def row(self, label, widget):
+        h = Gtk.Box(spacing=10)
+        l = Gtk.Label(label=label, xalign=0)
+        h.pack_start(l, True, True, 0); h.pack_start(widget, False, False, 0)
+        return h
+
+    def refresh_parts(self):
+        self.part_combo.remove_all()
+        out = subprocess.check_output("lsblk -lnpo NAME,SIZE,TYPE | awk '$3==\"part\"{print $1\" (\"$2\")\"}'", shell=True).decode()
+        for line in out.strip().splitlines():
+            self.part_combo.append_text(line)
+        self.part_combo.set_active(0)
+
+    def run_install(self, _):
+        part_txt = self.part_combo.get_active_text()
+        if not part_txt: return
+        part = part_txt.split()[0]
+        user = self.user_entry.get_text().strip() or "violet"
+        pw = self.pass_entry.get_text().strip() or "violet"
+        host = self.host_entry.get_text().strip() or "violet-pc"
+        tz = self.tz_entry.get_text().strip() or "UTC"
+        kb = self.kb_combo.get_active_text() or "us"
+
+        script = f"""#!/bin/bash
+set -e
+echo "Formatting {part} as ext4..."
+sudo mkfs.ext4 -F {part}
+sudo mount {part} /mnt
+echo "Installing VIOLET-ARCH base system (this takes a few minutes)..."
+sudo pacstrap -K /mnt base linux linux-firmware networkmanager network-manager-applet xorg-server xorg-xinit xf86-video-intel xf86-video-amdgpu xf86-input-libinput lightdm lightdm-gtk-greeter openbox tint2 rofi picom feh pcmanfm lxterminal pipewire pipewire-pulse wireplumber pavucontrol mesa vulkan-intel vulkan-radeon gamemode python python-gobject gtk3 papirus-icon-theme grub efibootmgr os-prober sudo htop nano
+sudo genfstab -U /mnt >> /mnt/etc/fstab
+sudo cp -r /etc/skel/. /mnt/home/{user}/
+sudo cp -r /usr/share/themes/Obsidian-Violet /mnt/usr/share/themes/
+sudo cp /usr/local/bin/violet-settings /mnt/usr/local/bin/
+sudo arch-chroot /mnt bash -c '
+ln -sf /usr/share/zoneinfo/{tz} /etc/localtime
+hwclock --systohc
+echo "en_US.UTF-8 UTF-8" >> /etc/locale.gen && locale-gen
+echo "LANG=en_US.UTF-8" > /etc/locale.conf
+echo "KEYMAP={kb}" > /etc/vconsole.conf
+echo "{host}" > /etc/hostname
+useradd -m -G wheel -s /bin/bash {user}
+echo "{user}:{pw}" | chpasswd
+echo "root:{pw}" | chpasswd
+chown -R {user}:{user} /home/{user}
+echo "%wheel ALL=(ALL:ALL) ALL" > /etc/sudoers.d/wheel
+mkdir -p /etc/lightdm
+printf "[Seat:*]\\nautologin-user={user}\\nautologin-session=openbox\\n" > /etc/lightdm/lightdm.conf
+systemctl enable lightdm NetworkManager
+echo "GRUB_DISABLE_OS_PROBER=false" >> /etc/default/grub
+if [ -d /sys/firmware/efi ]; then
+  grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=VIOLET-ARCH || grub-install --target=x86_64-efi --efi-directory=/boot --bootloader-id=VIOLET-ARCH
+else
+  grub-install --target=i386-pc $(lsblk -no PKNAME {part} | head -n1 | sed "s|^|/dev/|")
+fi
+grub-mkconfig -o /boot/grub/grub.cfg
+'
+echo "============================================"
+echo " VIOLET-ARCH INSTALLED SUCCESSFULLY!        "
+echo " You can reboot now and remove your USB.    "
+echo "============================================"
+read -p "Press Enter to close..."
+"""
+        open("/tmp/do-install.sh", "w").write(script)
+        os.chmod("/tmp/do-install.sh", 0o755)
+        subprocess.Popen(["lxterminal", "-e", "bash /tmp/do-install.sh"])
+
+win = VioletInstaller()
+win.connect("destroy", Gtk.main_quit)
+win.show_all()
+Gtk.main()
