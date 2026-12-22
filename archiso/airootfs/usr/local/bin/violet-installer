@@ -28,7 +28,7 @@ class VioletInstaller(Gtk.Window):
         self.add(self.stack)
 
         # Step 1: Welcome, Keyboard & Timezone
-        p1 = self.make_step("Step 1 of 3: Region & Keyboard", "Choose your keyboard layout and timezone:")
+        p1 = self.make_step("Step 1 of 3: Region & Keyboard", "System Language: English (en_US) • Choose your keyboard layout Choose your keyboard layout and timezone: timezone:")
         self.kb_combo = Gtk.ComboBoxText()
         for k in ["us", "sk", "cz", "de", "gb"]: self.kb_combo.append_text(k)
         self.kb_combo.set_active(0)
