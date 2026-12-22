@@ -4,23 +4,23 @@ configuration {
     icon-theme: "Papirus-Dark";
 }
 * {
-    bg: #131020;
-    bg-alt: #1e1833;
-    fg: #f3e8ff;
-    accent: #8b5cf6;
+    bg: #12101a;
+    bg-alt: #1b1726;
+    fg: #ede9fe;
+    accent: #7c5dfa;
     background-color: @bg;
     text-color: @fg;
 }
 window {
-    border: 2px;
-    border-color: @accent;
-    border-radius: 8px;
-    width: 460px;
-    padding: 12px;
+    border: 1px;
+    border-color: #4c3a75;
+    border-radius: 6px;
+    width: 440px;
+    padding: 14px;
 }
 entry {
     background-color: @bg-alt;
-    padding: 8px;
+    padding: 8px 10px;
     border-radius: 4px;
 }
 element selected {

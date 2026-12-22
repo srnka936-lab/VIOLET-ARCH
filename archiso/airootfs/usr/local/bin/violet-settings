@@ -7,15 +7,15 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk
 
 CSS = b"""
-window { background-color: #110e1b; color: #f3e8ff; }
-headerbar { background-color: #1a1429; color: #ffffff; border-bottom: 1px solid #7c3aed; }
+window { background-color: #12101a; color: #f3e8ff; }
+headerbar { background-color: #181424; color: #ffffff; border-bottom: 1px solid #7c5dfa; }
 stacksidebar list { background-color: #151122; }
 stacksidebar row { padding: 11px 14px; color: #c4b5fd; }
-stacksidebar row:selected { background-color: #7c3aed; color: #ffffff; font-weight: bold; }
-button { background: #261d3b; color: #f3e8ff; border: 1px solid #8b5cf6; border-radius: 6px; padding: 7px 14px; font-weight: bold; }
-button:hover { background: #7c3aed; color: #ffffff; }
+stacksidebar row:selected { background-color: #7c5dfa; color: #ffffff; font-weight: bold; }
+button { background: #1e1a2e; color: #f3e8ff; border: 1px solid #8b5cf6; border-radius: 6px; padding: 7px 14px; font-weight: bold; }
+button:hover { background: #7c5dfa; color: #ffffff; }
 #perm-btn { background: #5b21b6; border: 1px solid #c084fc; color: #ffffff; padding: 10px 16px; }
-#perm-btn:hover { background: #7c3aed; }
+#perm-btn:hover { background: #7c5dfa; }
 switch:checked { background-color: #8b5cf6; }
 combobox button { background: #1e1833; color: #f3e8ff; border: 1px solid #6d28d9; }
 """

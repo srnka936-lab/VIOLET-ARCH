@@ -7,11 +7,11 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk
 
 CSS = b"""
-window { background-color: #110e1b; color: #f3e8ff; }
-headerbar { background-color: #1a1429; color: #ffffff; border-bottom: 1px solid #7c3aed; }
-entry { background-color: #1e1833; color: #ffffff; border: 1px solid #7c3aed; border-radius: 6px; padding: 6px 10px; }
-button { background: #261d3b; color: #f3e8ff; border: 1px solid #8b5cf6; border-radius: 6px; padding: 6px 12px; font-weight: bold; }
-button:hover { background: #7c3aed; color: #ffffff; }
+window { background-color: #12101a; color: #f3e8ff; }
+headerbar { background-color: #181424; color: #ffffff; border-bottom: 1px solid #7c5dfa; }
+entry { background-color: #1e1833; color: #ffffff; border: 1px solid #7c5dfa; border-radius: 6px; padding: 6px 10px; }
+button { background: #1e1a2e; color: #f3e8ff; border: 1px solid #8b5cf6; border-radius: 6px; padding: 6px 12px; font-weight: bold; }
+button:hover { background: #7c5dfa; color: #ffffff; }
 #remove-btn { background: #3b1828; border-color: #f43f5e; color: #fecdd3; }
 #remove-btn:hover { background: #e11d48; color: #ffffff; }
 list row { background-color: #171326; border-bottom: 1px solid #251e3d; padding: 8px; }
