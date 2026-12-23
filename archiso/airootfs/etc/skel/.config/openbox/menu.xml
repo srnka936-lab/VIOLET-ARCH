@@ -1,22 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <openbox_menu xmlns="http://openbox.org">
   <menu id="root-menu" label="VIOLET-ARCH">
+    <item label="New Folder"><action name="Execute"><command>bash -c "mkdir -p ~/Desktop/New_Folder_$(date +%s)"</command></action></item>
+    <item label="New Text File"><action name="Execute"><command>bash -c "touch ~/Desktop/Note_$(date +%s).txt"</command></action></item>
+    <separator />
+    <item label="Open Terminal Here"><action name="Execute"><command>lxterminal --working-directory=/home/violet/Desktop</command></action></item>
+    <item label="Open File Manager"><action name="Execute"><command>pcmanfm ~/Desktop</command></action></item>
+    <separator />
     <item label="VIOLET-ARCH App Store"><action name="Execute"><command>violet-store</command></action></item>
-    <item label="VIOLET-ARCH App Store"><action name="Execute"><command>violet-store</command></action></item>
-    <item label="VIOLET-ARCH Updater"><action name="Execute"><command>violet-updater</command></action></item>
     <item label="VIOLET-ARCH Settings"><action name="Execute"><command>violet-settings</command></action></item>
-    <item label="App Launcher (Rofi)"><action name="Execute"><command>rofi -show drun</command></action></item>
-    <separator />
-    <item label="Terminal"><action name="Execute"><command>lxterminal</command></action></item>
-    <item label="File Manager"><action name="Execute"><command>pcmanfm</command></action></item>
-    <item label="Music Player (Audacious)"><action name="Execute"><command>audacious</command></action></item>
-    <item label="Video Player (MPV)"><action name="Execute"><command>mpv --player-operation-mode=pseudo-gui</command></action></item>
-    <item label="Photo Viewer (Viewnior)"><action name="Execute"><command>viewnior</command></action></item>
-    <separator />
-    <item label="Partition Manager (GParted)"><action name="Execute"><command>sudo gparted</command></action></item>
-    <item label="Install VIOLET-ARCH"><action name="Execute"><command>violet-installer</command></action></item>
-    <separator />
-    <item label="Reboot"><action name="Execute"><command>systemctl reboot</command></action></item>
-    <item label="Shutdown"><action name="Execute"><command>systemctl poweroff</command></action></item>
+    <item label="Install"><action name="Execute"><command>violet-installer</command></action></item>
   </menu>
 </openbox_menu>

@@ -1,0 +1,4 @@
+/usr/lib/gvfs/gvfsd &
+/usr/lib/gvfs/gvfsd-trash &
+sleep 0.3
+pcmanfm --desktop &

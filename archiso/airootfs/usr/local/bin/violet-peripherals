@@ -1,0 +1,12 @@
+#!/bin/sh
+# Auto-configure connected peripherals (touchpads, mice, keyboard backlights)
+for id in $(xinput list --id-only 2>/dev/null); do
+    props=$(xinput list-props "$id" 2>/dev/null)
+    echo "$props" | grep -q "libinput Tapping Enabled (" && xinput set-prop "$id" "libinput Tapping Enabled" 1 2>/dev/null
+    echo "$props" | grep -q "libinput Natural Scrolling Enabled (" && xinput set-prop "$id" "libinput Natural Scrolling Enabled" 1 2>/dev/null
+    echo "$props" | grep -q "libinput Middle Emulation Enabled (" && xinput set-prop "$id" "libinput Middle Emulation Enabled" 1 2>/dev/null
+done
+
+for kbd in /sys/class/leds/*kbd_backlight*/brightness; do
+    [ -w "$kbd" ] && echo 1 > "$kbd" 2>/dev/null
+done

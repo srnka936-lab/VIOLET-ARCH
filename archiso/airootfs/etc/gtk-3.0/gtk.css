@@ -1,0 +1,28 @@
+@define-color theme_bg_color #12101a;
+@define-color theme_base_color #161222;
+@define-color theme_fg_color #ede9fe;
+@define-color theme_selected_bg_color #7c5dfa;
+@define-color theme_selected_fg_color #ffffff;
+* { border-radius: 0px; background-image: none; box-shadow: none; }
+window, .background, dialog, messagedialog, box, grid, paned, stack, notebook, scrolledwindow, viewport, list, row, treeview, treeview.view, iconview, iconview.view, textview, textview text, .view {
+  background-color: #12101a; color: #ede9fe;
+}
+headerbar, toolbar, menubar, statusbar, .sidebar, placessidebar, notebook > header, tab, frame > border {
+  background-color: #1a1528; color: #ede9fe; border-color: #4c3a75;
+}
+entry, spinbutton, combobox button, switch {
+  background-color: #231c36; color: #ede9fe; border: 1px solid #4c3a75;
+}
+button {
+  background-color: #1e1830; color: #ede9fe; border: 1px solid #4c3a75;
+}
+button box, button label, button image { border: none; background-color: transparent; }
+button:hover, button.suggested-action, selection, row:selected, treeview.view:selected, iconview.view:selected, tab:checked, switch:checked {
+  background-color: #7c5dfa; color: #ffffff;
+}
+decoration { border: 1px solid #7c5dfa; background-color: #12101a; }
+label { background-color: transparent; }
+scrolledwindow, scrolledwindow.frame, viewport, viewport.frame, undershoot.top, undershoot.bottom, overshoot.top, overshoot.bottom {
+  background-color: #12101a; background-image: none; border: none; box-shadow: none;
+}
+undershoot.top, undershoot.bottom, overshoot.top, overshoot.bottom { background-image: none; background-color: transparent; border: none; box-shadow: none; }

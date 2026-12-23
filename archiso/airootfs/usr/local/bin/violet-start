@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+import os, sys, glob, fcntl, signal, subprocess, gi
+
+lf = open("/tmp/violet-start.lock", "a+")
+try:
+    fcntl.flock(lf, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    lf.seek(0); lf.truncate(); lf.write(str(os.getpid())); lf.flush()
+except IOError:
+    try:
+        lf.seek(0); old = int(lf.read().strip())
+        os.kill(old, signal.SIGTERM)
+    except Exception:
+        pass
+    sys.exit(0)
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk, GdkPixbuf
+
+CSS = b"*{border-radius:0px;box-shadow:none} window{background:#12101a;border:1px solid #4c3a75;color:#ede9fe} entry{background:#1a1528;color:#ede9fe;border:1px solid #4c3a75;padding:6px 8px} entry:focus{border-color:#8b5cf6} button{background:#1e1830;color:#ede9fe;border:1px solid #362a54;padding:6px 10px} button:hover{background:#7c5dfa;color:#fff} button box, button label, button image{border:none;background:transparent} scrolledwindow, viewport, scrollbar, scrollbar trough{background:#12101a;border:none} scrollbar slider{background:#4c3a75}"
+PINNED = [
+    ("App Store", "/usr/share/pixmaps/violet/store.png", "violet-store"),
+    ("App Uninstaller", "edit-delete", "violet-uninstaller"),
+    ("Settings", "/usr/share/pixmaps/violet/settings.png", "violet-settings"),
+    ("Software Updater", "system-software-update", "violet-updater"),
+    ("USB Image Writer", "media-removable", "violet-usb-writer"),
+    ("Printers", "printer", "system-config-printer"),
+    ("Paint", "applications-graphics", "violet-paint"),
+    ("Install", "drive-harddisk", "violet-installer"),
+    ("File Manager", "/usr/share/pixmaps/violet/files.png", "pcmanfm"),
+    ("Terminal", "/usr/share/pixmaps/violet/term.png", "lxterminal"),
+    ("Task Manager", "/usr/share/pixmaps/violet/tasks.png", "violet-tasks"),
+]
+POWER = [("Lock", "system-lock-screen", "violet-lock"), ("Reboot", "system-reboot", "systemctl reboot"), ("Shutdown", "system-shutdown", "systemctl poweroff")]
+
+def make_icon(icon_name):
+    if icon_name and os.path.exists(icon_name):
+        pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(icon_name, 22, 22, True)
+        return Gtk.Image.new_from_pixbuf(pb)
+    return Gtk.Image.new_from_icon_name(icon_name or "application-x-executable", Gtk.IconSize.LARGE_TOOLBAR)
+
+def scan_apps():
+    seen = {n.lower() for n, _, _ in PINNED}
+    extra = []
+    for p in sorted(glob.glob("/usr/share/applications/*.desktop")):
+        try:
+            txt = open(p, errors="ignore").read()
+            if "NoDisplay=true" in txt: continue
+            name = icon = exec_cmd = ""
+            for line in txt.splitlines():
+                if line.startswith("Name=") and not name: name = line[5:].strip()
+                elif line.startswith("Icon=") and not icon: icon = line[5:].strip()
+                elif line.startswith("Exec=") and not exec_cmd: exec_cmd = line[5:].split("%")[0].strip()
+            if name and exec_cmd and name.lower() not in seen:
+                seen.add(name.lower()); extra.append((name, icon, exec_cmd))
+        except Exception:
+            pass
+    return PINNED + sorted(extra, key=lambda x: x[0].lower())
+
+class StartMenu(Gtk.Window):
+    def __init__(self):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.set_decorated(False); self.set_skip_taskbar_hint(True); self.set_keep_above(True)
+        self.set_default_size(340, 510)
+        p = Gtk.CssProvider(); p.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6); b.set_border_width(10); self.add(b)
+        top = Gtk.Box(spacing=6)
+        lbl = Gtk.Label(xalign=0); lbl.set_markup("<span weight='bold' foreground='#c4b5fd'>Applications</span>")
+        xbtn = Gtk.Button(label="✕"); xbtn.connect("clicked", lambda *_: Gtk.main_quit())
+        top.pack_start(lbl, True, True, 0); top.pack_end(xbtn, False, False, 0); b.pack_start(top, False, False, 0)
+        self.search = Gtk.Entry(placeholder_text="Search apps..."); self.search.connect("changed", self.populate)
+        b.pack_start(self.search, False, False, 2)
+        sw = Gtk.ScrolledWindow(); sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4); sw.add(self.list_box)
+        b.pack_start(sw, True, True, 0)
+        self.all_apps = scan_apps(); self.populate(None)
+        pbox = Gtk.Box(spacing=4)
+        for name, icon, cmd in POWER:
+            btn = Gtk.Button(); row = Gtk.Box(spacing=4)
+            row.pack_start(make_icon(icon), False, False, 0)
+            row.pack_start(Gtk.Label(label=name), False, False, 0); btn.add(row)
+            btn.connect("clicked", lambda _, c=cmd: (subprocess.Popen(c, shell=True), Gtk.main_quit()))
+            pbox.pack_start(btn, True, True, 0)
+        b.pack_end(pbox, False, False, 2)
+        self.connect("key-press-event", lambda _, e: Gtk.main_quit() if e.keyval in (Gdk.KEY_Escape, Gdk.KEY_Super_L, Gdk.KEY_Super_R) else None)
+        mon = Gdk.Display.get_default().get_primary_monitor().get_geometry()
+        self.move(8, mon.height - 565)
+
+    def populate(self, _):
+        q = self.search.get_text().strip().lower()
+        for c in self.list_box.get_children(): self.list_box.remove(c)
+        for name, icon, cmd in self.all_apps:
+            if q and q not in name.lower(): continue
+            btn = Gtk.Button(); row = Gtk.Box(spacing=10)
+            row.pack_start(make_icon(icon), False, False, 0)
+            row.pack_start(Gtk.Label(label=name, xalign=0), True, True, 0); btn.add(row)
+            btn.connect("clicked", lambda _, c=cmd: (subprocess.Popen(c, shell=True), Gtk.main_quit()))
+            self.list_box.pack_start(btn, False, False, 0)
+        self.list_box.show_all()
+
+w = StartMenu(); w.show_all(); w.present(); w.search.grab_focus(); Gtk.main()

@@ -1,25 +1,16 @@
 #!/bin/sh
-mkdir -p "$HOME/.config" "$HOME/Desktop"
-cp -rn /etc/skel/. "$HOME/" 2>/dev/null || true
-
-python3 -c '
-import zlib, struct
-w, h = 1920, 1080
-rows = []
-for y in range(h):
-    r = int(16 + (y / h) * 14)
-    g = int(14 + (y / h) * 10)
-    b = int(24 + (y / h) * 24)
-    rows.append(b"\x00" + bytes([r, g, b]) * w)
-raw = b"".join(rows)
-def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
-png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 1)) + chunk(b"IEND", b"")
-open("/tmp/violet-wall.png", "wb").write(png)
-' 2>/dev/null
-
-xsetroot -cursor_name left_ptr &
-pcmanfm --desktop --profile default &
-picom -b &
+export XDG_CURRENT_DESKTOP=LXDE
+export XCURSOR_THEME=Violet-Cursor
+export XCURSOR_SIZE=36
+xrandr --output Virtual-1 --mode 1920x1080 2>/dev/null || xrandr --auto 2>/dev/null
+xrdb -merge ~/.Xresources 2>/dev/null
+xsetroot -cursor_name left_ptr 2>/dev/null
+setxkbmap -option numpad:mac 2>/dev/null &
+/usr/local/bin/violet-numlock &
+/usr/local/bin/violet-peripherals &
+picom --config /etc/xdg/picom.conf -b
+(sleep 1.2 && xrandr --output Virtual-1 --mode 1920x1080 2>/dev/null) &
 tint2 &
 nm-applet &
-exec openbox-session
+violet-widget &
+exec dbus-run-session openbox-session

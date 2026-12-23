@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+import os, sys, signal, subprocess, gi
+if "--icon" in sys.argv:
+    cnt = subprocess.getoutput("pacman -Qu 2>/dev/null | wc -l").strip()
+    has_upd = cnt.isdigit() and int(cnt) > 0
+    open("/tmp/.violet_upd_cnt", "w").write(cnt if has_upd else "0")
+    print("/usr/share/pixmaps/violet/notif-update.png" if has_upd else "/usr/share/pixmaps/violet/notif.png")
+    sys.exit(0)
+pids = [int(p) for p in subprocess.getoutput("pgrep -f '/usr/local/bin/violet-notif'").split() if p.isdigit() and int(p) != os.getpid()]
+if pids:
+    for p in pids: os.kill(p, signal.SIGTERM)
+    sys.exit(0)
+os.environ["GTK_THEME"] = "Adwaita:dark"
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk
+
+CSS = b"*{border-radius:0px} window{background:#12101a;border:1px solid #7c5dfa;color:#ede9fe} button{background:#1e1830;color:#ede9fe;border:1px solid #4c3a75;padding:6px 10px} button:hover{background:#7c5dfa;color:#fff} button label{border:none;background:transparent}"
+
+class NotifPop(Gtk.Window):
+    def __init__(self):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.set_decorated(False); self.set_skip_taskbar_hint(True); self.set_keep_above(True); self.set_default_size(295, 175)
+        p = Gtk.CssProvider(); p.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8); b.set_border_width(12); self.add(b)
+        top = Gtk.Box(); lbl = Gtk.Label(xalign=0); lbl.set_markup("<b>Notification Center</b>")
+        xb = Gtk.Button(label="✕"); xb.connect("clicked", lambda *_: Gtk.main_quit())
+        top.pack_start(lbl, True, True, 0); top.pack_end(xb, False, False, 0); b.pack_start(top, False, False, 0)
+        cnt = open("/tmp/.violet_upd_cnt").read().strip() if os.path.exists("/tmp/.violet_upd_cnt") else "0"
+        msg = f"<b>{cnt} System Update(s) Ready</b>\nClick below to open Update Manager." if cnt.isdigit() and int(cnt) > 0 else "System &amp; Firewall Active\nNo pending updates right now."
+        ml = Gtk.Label(xalign=0); ml.set_markup(msg); b.pack_start(ml, True, True, 0)
+        ub = Gtk.Button(label="Open Update Manager"); ub.connect("clicked", lambda *_: (subprocess.Popen(["violet-settings", "--updates"]), Gtk.main_quit()))
+        b.pack_end(ub, False, False, 0)
+        self.connect("key-press-event", lambda _, e: Gtk.main_quit() if e.keyval == Gdk.KEY_Escape else None)
+        g = Gdk.Display.get_default().get_primary_monitor().get_geometry(); self.move(g.width - 310, g.height - 220)
+
+w = NotifPop(); w.show_all(); Gtk.main()

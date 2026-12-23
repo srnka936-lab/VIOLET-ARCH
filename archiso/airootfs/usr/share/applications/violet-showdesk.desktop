@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=Show Desktop (Minimize All)
+Exec=python3 -c "import gi; gi.require_version(\"Wnck\",\"3.0\"); from gi.repository import Wnck; s=Wnck.Screen.get_default(); s.force_update(); s.toggle_showing_desktop(not s.get_showing_desktop())"
+Icon=violet-desktop
+Type=Application

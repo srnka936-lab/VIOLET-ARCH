@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+import os, subprocess, datetime, gi
+os.environ["GTK_THEME"] = "Adwaita:dark"
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk, GLib
+
+CSS = b"*{border-radius:0px;box-shadow:none;background-image:none} window{background:#0d0b14;color:#ede9fe} #card{background:#12101a;border:1px solid #7c5dfa;padding:24px} entry{background:#1a1528;color:#ede9fe;border:1px solid #4c3a75;padding:9px} entry:focus{border-color:#8b5cf6} button{background:#1e1830;color:#ede9fe;border:1px solid #4c3a75;padding:8px 16px} button:hover{background:#7c5dfa;color:#fff}"
+
+class VioletLock(Gtk.Window):
+    def __init__(self):
+        super().__init__(type=Gtk.WindowType.POPUP)
+        scr = Gdk.Screen.get_default()
+        self.set_default_size(scr.get_width(), scr.get_height()); self.move(0, 0); self.set_keep_above(True)
+        p = Gtk.CssProvider(); p.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(scr, p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); self.add(root)
+        self.clk = Gtk.Label(); self.clk.set_margin_top(24); root.pack_start(self.clk, False, False, 0)
+        center = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); center.set_valign(Gtk.Align.CENTER); center.set_halign(Gtk.Align.CENTER)
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12); card.set_name("card"); card.set_size_request(330, -1)
+        self.user = os.environ.get("USER", "violet")
+        t = Gtk.Label(xalign=0); t.set_markup(f"<span size='large' weight='bold' foreground='#c4b5fd'>Screen Locked</span>")
+        u = Gtk.Label(xalign=0); u.set_markup(f"User: <b>{self.user}</b>")
+        self.ent = Gtk.Entry(placeholder_text="Enter password..."); self.ent.set_visibility(False); self.ent.connect("activate", self.unlock)
+        self.st = Gtk.Label(xalign=0)
+        btn = Gtk.Button(label="Unlock"); btn.connect("clicked", self.unlock)
+        card.pack_start(t, False, False, 0); card.pack_start(u, False, False, 0); card.pack_start(self.ent, False, False, 0); card.pack_start(self.st, False, False, 0); card.pack_end(btn, False, False, 0)
+        center.add(card); root.pack_start(center, True, True, 0)
+        self.tick(); GLib.timeout_add_seconds(5, self.tick)
+        self.connect("map-event", self.grab)
+
+    def grab(self, *_):
+        subprocess.Popen("setxkbmap -option numpad:mac; /usr/local/bin/violet-numlock", shell=True)
+        seat = Gdk.Display.get_default().get_default_seat()
+        seat.grab(self.get_window(), Gdk.SeatCapabilities.ALL, True, None, None, None)
+        self.ent.grab_focus()
+
+    def tick(self):
+        self.clk.set_markup(datetime.datetime.now().strftime("<span size='x-large'><b>%H:%M</b>  •  %d.%m.%Y</span>")); return True
+
+    def unlock(self, _):
+        pw = self.ent.get_text()
+        has_pw = subprocess.getoutput(f"passwd -S {self.user} 2>/dev/null").split()
+        if len(has_pw) >= 2 and has_pw[1] == "NP":
+            Gtk.main_quit(); return
+        r = subprocess.run(["su", "-c", "true", self.user], input=(pw + "\n").encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if r.returncode == 0:
+            Gtk.main_quit()
+        else:
+            self.st.set_markup("<span foreground='#f87171'>Incorrect password — try again</span>")
+            self.ent.set_text(""); self.ent.grab_focus()
+
+w = VioletLock(); w.show_all(); Gtk.main()

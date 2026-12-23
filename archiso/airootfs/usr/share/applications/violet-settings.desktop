@@ -1,8 +1,8 @@
 [Desktop Entry]
-Name=VIOLET-ARCH Settings
+Name=Settings
 Comment=System & Gaming Control Center
 Exec=violet-settings
-Icon=preferences-system
+Icon=/usr/share/pixmaps/violet/settings.png
 Terminal=false
 Type=Application
 Categories=Settings;System;

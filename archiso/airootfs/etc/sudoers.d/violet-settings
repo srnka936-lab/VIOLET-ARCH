@@ -1,0 +1,1 @@
+%wheel ALL=(ALL) NOPASSWD: /usr/bin/tee, /usr/bin/intel-undervolt, /usr/bin/ryzenadj, /usr/bin/sysctl, /usr/bin/ufw, /usr/bin/systemctl, /usr/bin/timedatectl, /usr/bin/modprobe, /usr/bin/zramctl, /usr/bin/mkswap, /usr/bin/swapon, /usr/bin/swapoff, /usr/bin/sed, /usr/bin/rm, /usr/bin/mkdir, /usr/bin/chpasswd, /usr/local/bin/violet-snapshot

@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=Install VIOLET-ARCH
+Name=Install
 Comment=Point-and-Click Dual-Boot & System Installer
 Exec=violet-installer
 Icon=system-software-install

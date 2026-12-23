@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+import os, gi, cairo
+os.environ["GTK_THEME"] = "Adwaita:dark"
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk
+
+CSS = b"*{border-radius:0px;box-shadow:none} window{background:#12101a;color:#ede9fe} button{background:#1e1830;color:#ede9fe;border:1px solid #4c3a75;padding:5px 10px} button:hover{background:#7c5dfa;color:#fff}"
+
+class Paint(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Paint")
+        self.set_default_size(760, 520); self.col = (0.49, 0.36, 0.98); self.sz = 4; self.last = None
+        p = Gtk.CssProvider(); p.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6); v.set_border_width(8); self.add(v)
+        bar = Gtk.Box(spacing=6)
+        for name, rgb in [("Violet",(0.49,0.36,0.98)),("White",(0.95,0.95,0.98)),("Pink",(0.93,0.28,0.6)),("Cyan",(0.22,0.74,0.97)),("Green",(0.29,0.87,0.5)),("Eraser",(0.09,0.08,0.14))]:
+            b = Gtk.Button(label=name); b.connect("clicked", lambda _, c=rgb: setattr(self, "col", c)); bar.pack_start(b, False, False, 0)
+        cb = Gtk.Button(label="Clear"); cb.connect("clicked", self.clear); bar.pack_end(cb, False, False, 0)
+        sb = Gtk.Button(label="Save PNG"); sb.connect("clicked", self.save); bar.pack_end(sb, False, False, 0)
+        v.pack_start(bar, False, False, 0)
+        self.surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 1280, 800); self.clear(None)
+        self.da = Gtk.DrawingArea(); self.da.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK)
+        self.da.connect("draw", lambda _, cr: (cr.set_source_surface(self.surf, 0, 0), cr.paint()))
+        self.da.connect("button-press-event", lambda _, e: setattr(self, "last", (e.x, e.y)))
+        self.da.connect("button-release-event", lambda *_: setattr(self, "last", None))
+        self.da.connect("motion-notify-event", self.draw_line)
+        v.pack_start(self.da, True, True, 0)
+    def clear(self, _):
+        cr = cairo.Context(self.surf); cr.set_source_rgb(0.09, 0.08, 0.14); cr.paint()
+        if hasattr(self, "da"): self.da.queue_draw()
+    def draw_line(self, _, e):
+        if self.last:
+            cr = cairo.Context(self.surf); cr.set_source_rgb(*self.col); cr.set_line_width(14 if self.col==(0.09,0.08,0.14) else 4); cr.set_line_cap(cairo.LINE_CAP_ROUND)
+            cr.move_to(*self.last); cr.line_to(e.x, e.y); cr.stroke(); self.last = (e.x, e.y); self.da.queue_draw()
+    def save(self, _):
+        self.surf.write_to_png(os.path.expanduser("~/Photos/paint_drawing.png"))
+
+w = Paint(); w.connect("destroy", Gtk.main_quit); w.show_all(); Gtk.main()

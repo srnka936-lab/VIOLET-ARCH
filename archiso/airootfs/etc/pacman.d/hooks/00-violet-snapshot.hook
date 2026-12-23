@@ -1,0 +1,8 @@
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = *
+[Action]
+Description = Creating volatile pre-update system snapshot (persists until reboot)...
+When = PreTransaction
+Exec = /usr/local/bin/violet-snapshot save

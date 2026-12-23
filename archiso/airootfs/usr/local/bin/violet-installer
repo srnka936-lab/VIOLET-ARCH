@@ -4,11 +4,13 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk
 
 CSS = b"""
-window { background-color: #12101a; color: #f3e8ff; }
-headerbar { background-color: #181424; color: #ffffff; border-bottom: 1px solid #7c5dfa; }
-button { background: #1e1a2e; color: #f3e8ff; border: 1px solid #8b5cf6; border-radius: 6px; padding: 8px 16px; font-weight: bold; }
+* { border-radius: 0px; box-shadow: none; background-image: none; }
+window { background-color: #12101a; color: #ede9fe; }
+button { background: #1e1830; color: #ede9fe; border: 1px solid #7c5dfa; padding: 8px 16px; font-weight: bold; }
 button:hover { background: #7c5dfa; color: #ffffff; }
-entry, combobox button { background: #1e1833; color: #ffffff; border: 1px solid #6d28d9; padding: 6px; }
+entry, combobox button { background: #1a1528; color: #ede9fe; border: 1px solid #4c3a75; padding: 7px; }
+progressbar trough { background: #1e1830; border: 1px solid #4c3a75; min-height: 14px; }
+progressbar progress { background: #7c5dfa; min-height: 14px; }
 """
 
 class VioletInstaller(Gtk.Window):
@@ -21,19 +23,24 @@ class VioletInstaller(Gtk.Window):
 
         header = Gtk.HeaderBar(title="Install VIOLET-ARCH", subtitle="Graphical System & Dual-Boot Wizard")
         header.set_show_close_button(True)
-        self.set_titlebar(header)
+        pass
 
         self.stack = Gtk.Stack()
-        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
+        self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
         self.add(self.stack)
 
         # Step 1: Welcome, Keyboard & Timezone
-        p1 = self.make_step("Step 1 of 3: Region & Keyboard", "System Language: English (en_US) • Choose your keyboard layout Choose your keyboard layout and timezone: timezone:")
-        self.kb_combo = Gtk.ComboBoxText()
-        for k in ["us", "sk", "cz", "de", "gb"]: self.kb_combo.append_text(k)
-        self.kb_combo.set_active(0)
+        p1 = self.make_step("Step 1 of 3: Region & Keyboard", "System Language: English (en_US) • Choose your keyboard layout and timezone:")
+        self.selected_kb = "us"
+        self.kb_btn = Gtk.Button(label="English (US) [us]  ▾")
+        def pick_kb(_):
+            code = subprocess.getoutput("violet-kb-picker --print").strip()
+            if code:
+                self.selected_kb = code
+                self.kb_btn.set_label(f"Selected Layout: [{code}]  ▾")
+        self.kb_btn.connect("clicked", pick_kb)
         self.tz_entry = Gtk.Entry(); self.tz_entry.set_text("Europe/Bratislava")
-        p1.pack_start(self.row("Keyboard Layout:", self.kb_combo), False, False, 6)
+        p1.pack_start(self.row("Keyboard Layout:", self.kb_btn), False, False, 6)
         p1.pack_start(self.row("Timezone:", self.tz_entry), False, False, 6)
         b1 = Gtk.Button(label="Next: Disk & Dual-Boot →")
         b1.connect("clicked", lambda _: self.stack.set_visible_child_name("step2"))
@@ -41,17 +48,25 @@ class VioletInstaller(Gtk.Window):
         self.stack.add_named(p1, "step1")
 
         # Step 2: Partition & Dual-Boot
-        p2 = self.make_step("Step 2 of 3: Disk & Dual-Boot Setup", "To dual-boot alongside Linux Mint or Windows, click 'Open GParted' first to shrink your main drive and create free space, or select an existing partition below:")
-        gp_btn = Gtk.Button(label="Open GParted Partition Manager")
-        gp_btn.connect("clicked", lambda _: subprocess.Popen(["sudo", "gparted"]))
-        p2.pack_start(gp_btn, False, False, 6)
+        p2 = self.make_step("Step 2 of 3: Disk Setup (Single OS or Dual-Boot)", "Choose whether to erase an entire drive for VIOLET-ARCH only, or pick an existing partition to dual-boot alongside Linux Mint / Windows:")
+        self.rb_erase = Gtk.RadioButton.new_with_label_from_widget(None, "Erase Entire Disk & Install VIOLET-ARCH Only (Auto-Partition)")
+        self.rb_dual = Gtk.RadioButton.new_with_label_from_widget(self.rb_erase, "Install on Existing Partition (Dual-Boot alongside Mint / Windows)")
+        p2.pack_start(self.rb_erase, False, False, 2)
+        p2.pack_start(self.rb_dual, False, False, 4)
 
+        self.disk_combo = Gtk.ComboBoxText()
         self.part_combo = Gtk.ComboBoxText()
         self.refresh_parts()
-        ref_btn = Gtk.Button(label="↻ Refresh Partitions")
+        p2.pack_start(self.row("Whole Drive (for Erase Disk):", self.disk_combo), False, False, 4)
+        p2.pack_start(self.row("Existing Partition (for Dual-Boot):", self.part_combo), False, False, 4)
+
+        tools_box = Gtk.Box(spacing=8)
+        gp_btn = Gtk.Button(label="Open GParted Partition Manager")
+        gp_btn.connect("clicked", lambda _: subprocess.Popen(["sudo", "gparted"]))
+        ref_btn = Gtk.Button(label="↻ Refresh Drives")
         ref_btn.connect("clicked", lambda _: self.refresh_parts())
-        p2.pack_start(self.row("Target Root Partition (will be formatted ext4):", self.part_combo), False, False, 6)
-        p2.pack_start(ref_btn, False, False, 4)
+        tools_box.pack_start(gp_btn, False, False, 0); tools_box.pack_start(ref_btn, False, False, 0)
+        p2.pack_start(tools_box, False, False, 4)
 
         nav2 = Gtk.Box(spacing=8)
         back2 = Gtk.Button(label="← Back")
@@ -102,25 +117,42 @@ class VioletInstaller(Gtk.Window):
         self.part_combo.set_active(0)
 
     def run_install(self, _):
-        part_txt = self.part_combo.get_active_text()
-        if not part_txt: return
-        part = part_txt.split()[0]
+        erase_mode = self.rb_erase.get_active()
+        target_txt = self.disk_combo.get_active_text() if erase_mode else self.part_combo.get_active_text()
+        if not target_txt: return
+        target = target_txt.split()[0]
+        part = target
         user = self.user_entry.get_text().strip() or "violet"
         pw = self.pass_entry.get_text().strip() or "violet"
         host = self.host_entry.get_text().strip() or "violet-pc"
         tz = self.tz_entry.get_text().strip() or "UTC"
-        kb = self.kb_combo.get_active_text() or "us"
+        kb = self.selected_kb or "us"
 
         script = f"""#!/bin/bash
 set -e
-echo "Formatting {part} as ext4..."
-sudo mkfs.ext4 -F {part}
-sudo mount {part} /mnt
+if [ "{erase_mode}" = "True" ]; then
+  echo "Wiping and auto-partitioning {target} for VIOLET-ARCH..."
+  sudo wipefs -af {target}
+  if [ -d /sys/firmware/efi ]; then
+    sudo parted -s {target} mklabel gpt mkpart ESP fat32 1MiB 513MiB set 1 esp on mkpart primary ext4 513MiB 100%
+    P1=$(lsblk -lnpo NAME {target} | sed -n 2p); P2=$(lsblk -lnpo NAME {target} | sed -n 3p)
+    sudo mkfs.fat -F32 "$P1" && sudo mkfs.ext4 -F "$P2"
+    sudo mount "$P2" /mnt && sudo mkdir -p /mnt/boot/efi && sudo mount "$P1" /mnt/boot/efi
+  else
+    sudo parted -s {target} mklabel msdos mkpart primary ext4 1MiB 100%
+    P1=$(lsblk -lnpo NAME {target} | sed -n 2p)
+    sudo mkfs.ext4 -F "$P1" && sudo mount "$P1" /mnt
+  fi
+else
+  echo "Formatting {part} as ext4..."
+  sudo mkfs.ext4 -F {part}
+  sudo mount {part} /mnt
+fi
 echo "Installing VIOLET-ARCH base system (this takes a few minutes)..."
-sudo pacstrap -K /mnt base linux linux-firmware networkmanager network-manager-applet xorg-server xorg-xinit xf86-video-intel xf86-video-amdgpu xf86-input-libinput lightdm lightdm-gtk-greeter openbox tint2 rofi picom feh pcmanfm lxterminal pipewire pipewire-pulse wireplumber pavucontrol mesa vulkan-intel vulkan-radeon gamemode python python-gobject gtk3 papirus-icon-theme plymouth grub efibootmgr os-prober sudo htop nano
+sudo pacstrap -K /mnt base linux linux-firmware networkmanager network-manager-applet xorg-server xorg-xinit xf86-video-intel xf86-video-amdgpu xf86-input-libinput lightdm lightdm-gtk-greeter openbox tint2 rofi picom feh pcmanfm gvfs lxterminal pipewire pipewire-pulse wireplumber pavucontrol mesa vulkan-intel vulkan-radeon gamemode python python-gobject python-cairo gtk3 dosfstools parted papirus-icon-theme plymouth grub efibootmgr os-prober sudo htop nano
 sudo genfstab -U /mnt >> /mnt/etc/fstab
 sudo cp -r /etc/skel/. /mnt/home/{user}/
-sudo cp -r /usr/share/themes/Obsidian-Violet /mnt/usr/share/themes/
+sudo cp -r /usr/share/themes/Obsidian-Violet /mnt/usr/share/themes/ && sudo mkdir -p /mnt/usr/share/pixmaps /mnt/etc/xdg /mnt/etc/gtk-3.0 && sudo cp -r /usr/share/pixmaps/violet /mnt/usr/share/pixmaps/ && sudo cp -r /usr/share/icons/Violet-Minimal /mnt/usr/share/icons/ && sudo cp /usr/share/applications/violet-* /mnt/usr/share/applications/ && sudo cp /etc/xdg/picom.conf /mnt/etc/xdg/ && sudo cp -r /etc/gtk-3.0/. /mnt/etc/gtk-3.0/ && sudo cp -r /etc/lightdm/. /mnt/etc/lightdm/
 sudo cp /usr/local/bin/violet-* /mnt/usr/local/bin/ && cp -r /usr/share/xsessions /mnt/usr/share/ && cp -r /usr/share/plymouth/themes/violet-minimal /mnt/usr/share/plymouth/themes/ && mkdir -p /mnt/etc/plymouth && cp /etc/plymouth/plymouthd.conf /mnt/etc/plymouth/
 sudo arch-chroot /mnt bash -c '
 ln -sf /usr/share/zoneinfo/{tz} /etc/localtime
@@ -135,7 +167,7 @@ echo "root:{pw}" | chpasswd
 chown -R {user}:{user} /home/{user}
 echo "%wheel ALL=(ALL:ALL) ALL" > /etc/sudoers.d/wheel
 mkdir -p /etc/lightdm
-printf "[Seat:*]\\nautologin-user={user}\\nautologin-session=violet\nuser-session=violet\\n" > /etc/lightdm/lightdm.conf
+printf "[Seat:*]\\nautologin-user={user}\\nautologin-session=violet\nuser-session=violet\\nsession-wrapper=/bin/sh\\ngreeter-session=lightdm-gtk-greeter\\n" > /etc/lightdm/lightdm.conf
 systemctl enable lightdm NetworkManager
 echo "GRUB_DISABLE_OS_PROBER=false" >> /etc/default/grub\nsed -i "s/GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT=\"quiet splash loglevel=3\"/" /etc/default/grub\nsed -i "s/HOOKS=(base udev/HOOKS=(base udev plymouth/" /etc/mkinitcpio.conf && mkinitcpio -P
 if [ -d /sys/firmware/efi ]; then

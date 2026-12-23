@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+import os, sys, subprocess, gi
+os.environ["GTK_THEME"] = "Adwaita:dark"
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk
+
+CSS = b"*{border-radius:0px;box-shadow:none} window{background:#12101a;border:1px solid #7c5dfa;color:#ede9fe} entry{background:#1a1528;color:#ede9fe;border:1px solid #4c3a75;padding:7px} button{background:#1e1830;color:#ede9fe;border:1px solid #362a54;padding:6px 10px} button:hover{background:#7c5dfa;color:#fff} scrolledwindow,viewport,scrollbar,scrollbar trough{background:#12101a;border:none} scrollbar slider{background:#4c3a75}"
+LANGS = [("English (US)","us"),("Slovak (SK)","sk"),("Czech (CZ)","cz"),("German (DE)","de"),("English (UK)","gb"),("Polish (PL)","pl"),("Hungarian (HU)","hu"),("French (FR)","fr"),("Spanish (ES)","es"),("Italian (IT)","it"),("Portuguese (PT)","pt"),("Portuguese (Brazil)","br"),("Ukrainian (UA)","ua"),("Russian (RU)","ru"),("Romanian (RO)","ro"),("Bulgarian (BG)","bg"),("Croatian (HR)","hr"),("Serbian (RS)","rs"),("Slovenian (SI)","si"),("Greek (GR)","gr"),("Turkish (TR)","tr"),("Swedish (SE)","se"),("Norwegian (NO)","no"),("Danish (DK)","dk"),("Finnish (FI)","fi"),("Dutch (NL)","nl"),("Belgian (BE)","be"),("Swiss German (CH)","ch"),("Austrian (AT)","at"),("Japanese (JP)","jp"),("Korean (KR)","kr"),("Arabic (AR)","ara"),("Hebrew (IL)","il"),("Hindi (IN)","in"),("Spanish (LatAm)","latam"),("French (Canada)","ca"),("Estonian (EE)","ee"),("Latvian (LV)","lv"),("Lithuanian (LT)","lt")]
+
+class KbWin(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Keyboard Layout")
+        self.set_default_size(340, 440)
+        p = Gtk.CssProvider(); p.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8); v.set_border_width(12); self.add(v)
+        self.e = Gtk.Entry(placeholder_text="Search language..."); self.e.connect("changed", self.fill); v.pack_start(self.e, False, False, 0)
+        sw = Gtk.ScrolledWindow(); sw.set_shadow_type(Gtk.ShadowType.NONE); sw.set_overlay_scrolling(False)
+        self.lb = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4); sw.add(self.lb); v.pack_start(sw, True, True, 0)
+        self.fill(None)
+    def fill(self, _):
+        q = self.e.get_text().strip().lower()
+        for c in self.lb.get_children(): self.lb.remove(c)
+        for lbl, cd in LANGS:
+            if q and q not in lbl.lower() and q not in cd: continue
+            b = Gtk.Button(label=lbl); b.connect("clicked", lambda *_, c=cd: (print(c, flush=True) if "--print" in sys.argv else subprocess.Popen(["setxkbmap", c]), Gtk.main_quit()))
+            self.lb.pack_start(b, False, False, 0)
+        self.lb.show_all()
+
+w = KbWin(); w.connect("destroy", Gtk.main_quit); w.show_all(); Gtk.main()

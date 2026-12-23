@@ -45,7 +45,7 @@ class VioletStore(Gtk.Window):
 
         header = Gtk.HeaderBar(title="VIOLET-ARCH App Store", subtitle="Install & Remove Software")
         header.set_show_close_button(True)
-        self.set_titlebar(header)
+        pass
 
         upd_btn = Gtk.Button(label="↻ Update All System Apps")
         upd_btn.connect("clicked", lambda _: self.run_term("sudo pacman -Syu --noconfirm && flatpak update -y 2>/dev/null; read -p 'System Updated! Press Enter...'"))

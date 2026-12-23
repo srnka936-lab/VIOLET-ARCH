@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+import os, sys, signal, subprocess, gi
+pids = [int(p) for p in subprocess.getoutput("pgrep -f '/usr/local/bin/violet-tray'").split() if p.isdigit() and int(p) != os.getpid()]
+if pids:
+    for p in pids: os.kill(p, signal.SIGTERM)
+    sys.exit(0)
+os.environ["GTK_THEME"] = "Adwaita:dark"
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk
+
+CSS = b"*{border-radius:0px} window{background:#12101a;border:1px solid #4c3a75;color:#ede9fe} button{background:#1e1830;color:#ede9fe;border:1px solid #7c5dfa;padding:6px 10px} button:hover{background:#7c5dfa;color:#fff} button label{border:none;background:transparent}"
+
+class TrayPopup(Gtk.Window):
+    def __init__(self):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.set_decorated(False); self.set_skip_taskbar_hint(True); self.set_keep_above(True); self.set_default_size(285, 230)
+        p = Gtk.CssProvider(); p.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8); b.set_border_width(12); self.add(b)
+        top = Gtk.Box()
+        lbl = Gtk.Label(xalign=0); lbl.set_markup("<span weight=\"bold\" foreground=\"#c4b5fd\">Speaker &amp; Microphone</span>")
+        xbtn = Gtk.Button(label="✕"); xbtn.connect("clicked", lambda *_: Gtk.main_quit())
+        top.pack_start(lbl, True, True, 0); top.pack_end(xbtn, False, False, 0); b.pack_start(top, False, False, 0)
+        b.pack_start(Gtk.Label(label="Speaker Volume", xalign=0), False, False, 0)
+        vol = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5); vol.set_value(80)
+        vol.connect("value-changed", lambda s: subprocess.Popen(f"pactl set-sink-volume @DEFAULT_SINK@ {int(s.get_value())}%", shell=True))
+        b.pack_start(vol, False, False, 0)
+        b.pack_start(Gtk.Label(label="Microphone Gain", xalign=0), False, False, 0)
+        mic = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5); mic.set_value(75)
+        mic.connect("value-changed", lambda s: subprocess.Popen(f"pactl set-source-volume @DEFAULT_SOURCE@ {int(s.get_value())}%", shell=True))
+        b.pack_start(mic, False, False, 0)
+        b_mix = Gtk.Button(label="Full Audio Mixer"); b_mix.connect("clicked", lambda _: (subprocess.Popen(["pavucontrol"]), Gtk.main_quit()))
+        b.pack_end(b_mix, False, False, 0)
+        self.connect("key-press-event", lambda _, e: Gtk.main_quit() if e.keyval == Gdk.KEY_Escape else None)
+        mon = Gdk.Display.get_default().get_primary_monitor().get_geometry()
+        self.move(mon.width - 300, mon.height - 275)
+
+w = TrayPopup(); w.show_all(); Gtk.main()

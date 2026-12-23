@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=Terminal
+Exec=lxterminal
+Icon=/usr/share/pixmaps/violet/term.png
+Type=Application

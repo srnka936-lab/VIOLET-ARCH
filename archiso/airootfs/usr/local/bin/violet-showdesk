@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+import ctypes, os
+x11 = ctypes.cdll.LoadLibrary("libX11.so.6")
+x11.XOpenDisplay.restype = ctypes.c_void_p
+d = x11.XOpenDisplay(None)
+s = x11.XDefaultScreen(ctypes.c_void_p(d))
+root = x11.XRootWindow(ctypes.c_void_p(d), s)
+atom = x11.XInternAtom(ctypes.c_void_p(d), b"_NET_SHOWING_DESKTOP", 0)
+state_file = "/tmp/.violet_showdesk"
+nxt = 0 if os.path.exists(state_file) else 1
+if nxt: open(state_file, "w").close()
+else: os.remove(state_file)
+class XClientMessageEvent(ctypes.Structure):
+    _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong), ("send_event", ctypes.c_int),
+                ("display", ctypes.c_void_p), ("window", ctypes.c_ulong), ("message_type", ctypes.c_ulong),
+                ("format", ctypes.c_int), ("data", ctypes.c_long * 5)]
+ev = XClientMessageEvent(33, 0, 1, d, root, atom, 32, (ctypes.c_long * 5)(nxt, 0, 0, 0, 0))
+x11.XSendEvent(ctypes.c_void_p(d), root, 0, (1<<20)|(1<<19), ctypes.byref(ev))
+x11.XFlush(ctypes.c_void_p(d))

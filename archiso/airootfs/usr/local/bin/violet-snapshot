@@ -1,0 +1,19 @@
+#!/bin/bash
+SNAP="/run/violet-snapshot"
+case "$1" in
+  save)
+    rm -rf "$SNAP" && mkdir -p "$SNAP"
+    cp -a /etc "$SNAP/etc" 2>/dev/null
+    cp -a /usr/local/bin "$SNAP/bin" 2>/dev/null
+    cp -a /var/lib/pacman/local "$SNAP/pacman-local" 2>/dev/null
+    date "+%H:%M:%S" > "$SNAP/timestamp"
+    echo "[VIOLET-SNAPSHOT] Volatile pre-update snapshot saved at $(cat $SNAP/timestamp) (stays until reboot)."
+    ;;
+  restore)
+    if [ ! -d "$SNAP" ]; then echo "No pre-update snapshot found in this session."; exit 1; fi
+    cp -af "$SNAP/etc/." /etc/ 2>/dev/null
+    cp -af "$SNAP/bin/." /usr/local/bin/ 2>/dev/null
+    rm -rf /var/lib/pacman/local && cp -a "$SNAP/pacman-local" /var/lib/pacman/local 2>/dev/null
+    echo "[VIOLET-SNAPSHOT] System state from $(cat $SNAP/timestamp) restored!"
+    ;;
+esac

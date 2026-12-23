@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Task Manager
+Comment=System Resource & Process Monitor
+Exec=violet-tasks
+Icon=/usr/share/pixmaps/violet/tasks.png
+Terminal=false
+Type=Application
+Categories=System;Monitor;

@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+import os, subprocess, gi
+os.environ["GTK_THEME"] = "Adwaita:dark"
+gi.require_version("Gtk", "3.0")
+gi.require_version("LightDM", "1")
+from gi.repository import Gtk, Gdk, GLib, LightDM
+
+CSS = b"*{border-radius:0px;box-shadow:none;background-image:none} window{background:#0d0b14;color:#ede9fe} #card{background:#12101a;border:1px solid #7c5dfa;padding:24px} entry{background:#1a1528;color:#ede9fe;border:1px solid #4c3a75;padding:9px} entry:focus{border-color:#8b5cf6} button{background:#1e1830;color:#ede9fe;border:1px solid #4c3a75;padding:8px 14px} button:hover{background:#7c5dfa;color:#fff}"
+
+class VioletGreeter(Gtk.Window):
+    def __init__(self):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        scr = Gdk.Screen.get_default(); self.set_decorated(False); self.set_default_size(scr.get_width(), scr.get_height()); self.move(0, 0)
+        p = Gtk.CssProvider(); p.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.greeter = LightDM.Greeter()
+        self.greeter.connect("show-prompt", self.on_prompt)
+        self.greeter.connect("show-message", self.on_msg)
+        self.greeter.connect("authentication-complete", self.on_done)
+        self.greeter.connect_to_daemon_sync()
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); self.add(root)
+        top = Gtk.Box(spacing=8); top.set_border_width(14)
+        self.clk = Gtk.Label(); top.pack_start(self.clk, False, False, 0)
+        rb = Gtk.Button(label="Reboot"); rb.connect("clicked", lambda *_: LightDM.restart())
+        sb = Gtk.Button(label="Shutdown"); sb.connect("clicked", lambda *_: LightDM.shutdown())
+        top.pack_end(sb, False, False, 0); top.pack_end(rb, False, False, 0)
+        root.pack_start(top, False, False, 0)
+
+        center = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); center.set_valign(Gtk.Align.CENTER); center.set_halign(Gtk.Align.CENTER)
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12); card.set_name("card"); card.set_size_request(340, -1)
+        title = Gtk.Label(xalign=0); title.set_markup("<span size='large' weight='bold' foreground='#c4b5fd'>VIOLET-ARCH</span>")
+        card.pack_start(title, False, False, 0)
+        users = [u.get_name() for u in LightDM.UserList.get_instance().get_users()] or ["violet"]
+        self.user = users[0]
+        ulbl = Gtk.Label(xalign=0); ulbl.set_markup(f"User: <b>{self.user}</b>"); card.pack_start(ulbl, False, False, 0)
+        self.entry = Gtk.Entry(placeholder_text="Password (or empty if none)..."); self.entry.set_visibility(False)
+        self.entry.connect("activate", self.submit); card.pack_start(self.entry, False, False, 0)
+        self.status = Gtk.Label(xalign=0); card.pack_start(self.status, False, False, 0)
+        btn = Gtk.Button(label="Log In"); btn.connect("clicked", self.submit); card.pack_end(btn, False, False, 0)
+        center.add(card); root.pack_start(center, True, True, 0)
+        self.tick(); GLib.timeout_add_seconds(5, self.tick)
+        self.connect("realize", lambda *_: subprocess.Popen(["/usr/local/bin/violet-numlock"]))
+        self.greeter.authenticate(self.user)
+
+    def tick(self):
+        import datetime; self.clk.set_markup(datetime.datetime.now().strftime("<b>%H:%M</b>  •  %d.%m.%Y")); return True
+    def on_prompt(self, g, text, ptype):
+        self.entry.set_sensitive(True); self.entry.grab_focus()
+    def on_msg(self, g, text, mtype):
+        self.status.set_markup(f"<span foreground='#c4b5fd'>{text}</span>")
+    def submit(self, _):
+        self.entry.set_sensitive(False)
+        if self.greeter.get_in_authentication(): self.greeter.respond(self.entry.get_text())
+        else: self.greeter.authenticate(self.user)
+    def on_done(self, g):
+        if g.get_is_authenticated(): g.start_session_sync("violet")
+        else:
+            self.status.set_markup("<span foreground='#f87171'>Incorrect password — try again</span>")
+            self.entry.set_text(""); self.entry.set_sensitive(True); self.entry.grab_focus()
+            GLib.idle_add(g.authenticate, self.user)
+
+w = VioletGreeter(); w.show_all(); Gtk.main()

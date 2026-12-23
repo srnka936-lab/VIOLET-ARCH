@@ -66,3 +66,4 @@ ufw
 stress-ng
 lm_sensors
 plymouth
+gvfs

@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+import os, sys, signal, subprocess, datetime, gi
+pids = [int(p) for p in subprocess.getoutput("pgrep -f '/usr/local/bin/violet-time'").split() if p.isdigit() and int(p) != os.getpid()]
+if pids:
+    for p in pids: os.kill(p, signal.SIGTERM)
+    sys.exit(0)
+os.environ["GTK_THEME"] = "Adwaita:dark"
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk, GLib
+
+CSS = b"*{border-radius:0px} window{background:#12101a;border:1px solid #7c5dfa;color:#ede9fe} button{background:#1e1830;color:#ede9fe;border:1px solid #4c3a75;padding:6px 10px} button:hover{background:#7c5dfa;color:#fff}"
+
+class TimePop(Gtk.Window):
+    def __init__(self):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.set_decorated(False); self.set_skip_taskbar_hint(True); self.set_keep_above(True); self.set_default_size(260, 175)
+        p = Gtk.CssProvider(); p.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8); b.set_border_width(12); self.add(b)
+        top = Gtk.Box(); lbl = Gtk.Label(xalign=0); lbl.set_markup("<b>Time &amp; Region</b>")
+        xb = Gtk.Button(label="✕"); xb.connect("clicked", lambda *_: Gtk.main_quit())
+        top.pack_start(lbl, True, True, 0); top.pack_end(xb, False, False, 0); b.pack_start(top, False, False, 0)
+        self.clk = Gtk.Label(xalign=0); b.pack_start(self.clk, False, False, 2); self.tick()
+        GLib.timeout_add_seconds(1, self.tick)
+        ntp = Gtk.CheckButton(label="Automatic Network Time (NTP)"); ntp.set_active(True)
+        ntp.connect("toggled", lambda w: subprocess.Popen(f"sudo timedatectl set-ntp {'true' if w.get_active() else 'false'}", shell=True))
+        b.pack_start(ntp, False, False, 0)
+        btn = Gtk.Button(label="Open System Settings"); btn.connect("clicked", lambda *_: (subprocess.Popen(["violet-settings"]), Gtk.main_quit()))
+        b.pack_end(btn, False, False, 0)
+        self.connect("key-press-event", lambda _, e: Gtk.main_quit() if e.keyval == Gdk.KEY_Escape else None)
+        g = Gdk.Display.get_default().get_primary_monitor().get_geometry(); self.move(g.width - 275, g.height - 220)
+    def tick(self):
+        now = datetime.datetime.now().strftime("%H:%M:%S  (%Z)")
+        self.clk.set_markup(f"<span size='x-large' weight='bold' foreground='#c4b5fd'>{now}</span>"); return True
+
+w = TimePop(); w.show_all(); Gtk.main()

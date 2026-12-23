@@ -1,0 +1,4 @@
+gtk-theme-name="Adwaita-dark"
+gtk-icon-theme-name="Violet-Minimal"
+gtk-color-scheme="bg_color:#12101a\nfg_color:#ede9fe\nbase_color:#181424\ntext_color:#ede9fe\nselected_bg_color:#7c5dfa\nselected_fg_color:#ffffff"
+gtk-enable-animations=0
