@@ -7,5 +7,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check Python syntax of all violet-* apps
-        run: python3 -m py_compile archiso/airootfs/usr/local/bin/violet-*
+      - name: Check Python syntax of all violet-* Python apps
+        run: python3 -m py_compile $(grep -l "python" archiso/airootfs/usr/local/bin/violet-*)
