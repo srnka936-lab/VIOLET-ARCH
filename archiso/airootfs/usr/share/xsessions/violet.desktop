@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=VIOLET-ARCH Desktop
+Comment=Minimalist Purple Openbox Session
+Exec=/home/violet/.xinitrc
+Type=Application

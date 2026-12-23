@@ -39,10 +39,25 @@ jobs:
           echo "violet ALL=(ALL) NOPASSWD: ALL" > /tmp/violet-profile/airootfs/etc/sudoers.d/violet
           chmod 440 /tmp/violet-profile/airootfs/etc/sudoers.d/violet
 
+          # Fix /home/violet ownership & permissions at boot before LightDM starts
+          cat << 'SRV' > /tmp/violet-profile/airootfs/etc/systemd/system/violet-home-fix.service
+[Unit]
+Description=Fix violet home ownership before LightDM
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c "mkdir -p /home/violet && cp -rn /etc/skel/. /home/violet/ && chown -R 1000:1000 /home/violet && chmod +x /home/violet/.xinitrc"
+
+[Install]
+WantedBy=multi-user.target
+SRV
+          ln -sf /etc/systemd/system/violet-home-fix.service /tmp/violet-profile/airootfs/etc/systemd/system/multi-user.target.wants/violet-home-fix.service
+
           # Enable LightDM + NetworkManager and disable TTY1 root autologin clash
           rm -rf /tmp/violet-profile/airootfs/etc/systemd/system/getty@tty1.service.d
           mkdir -p /tmp/violet-profile/airootfs/etc/lightdm
-          printf "[Seat:*]\nautologin-user=violet\nautologin-user-timeout=0\nautologin-session=openbox\n" > /tmp/violet-profile/airootfs/etc/lightdm/lightdm.conf
+          printf "[Seat:*]\nautologin-user=violet\nautologin-user-timeout=0\nautologin-session=violet\n" > /tmp/violet-profile/airootfs/etc/lightdm/lightdm.conf
           ln -sf /usr/lib/systemd/system/lightdm.service /tmp/violet-profile/airootfs/etc/systemd/system/display-manager.service
           ln -sf /usr/lib/systemd/system/NetworkManager.service /tmp/violet-profile/airootfs/etc/systemd/system/multi-user.target.wants/NetworkManager.service
 

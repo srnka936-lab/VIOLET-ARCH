@@ -63,3 +63,5 @@ git
 flatpak
 xcursor-vanilla-dmz
 ufw
+stress-ng
+lm_sensors

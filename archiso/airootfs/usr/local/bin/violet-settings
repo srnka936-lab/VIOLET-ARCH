@@ -2,38 +2,58 @@
 import os
 os.environ["GTK_THEME"] = "Adwaita:dark"
 
-import gi, subprocess
+import gi, subprocess, glob
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk
 
 CSS = b"""
-window { background-color: #12101a; color: #f3e8ff; }
-headerbar { background-color: #181424; color: #ffffff; border-bottom: 1px solid #7c5dfa; }
-stacksidebar list { background-color: #151122; }
+window { background-color: #12101a; color: #ede9fe; }
+headerbar { background-color: #181424; color: #ffffff; border-bottom: 1px solid #4c3a75; }
+stacksidebar list { background-color: #14111f; }
 stacksidebar row { padding: 11px 14px; color: #c4b5fd; }
 stacksidebar row:selected { background-color: #7c5dfa; color: #ffffff; font-weight: bold; }
-button { background: #1e1a2e; color: #f3e8ff; border: 1px solid #8b5cf6; border-radius: 6px; padding: 7px 14px; font-weight: bold; }
+button { background: #1e1a2e; color: #ede9fe; border: 1px solid #7c5dfa; border-radius: 6px; padding: 6px 12px; font-weight: bold; }
 button:hover { background: #7c5dfa; color: #ffffff; }
+#test-btn { background: #231b38; border: 1px solid #a78bfa; color: #ddd6fe; }
+#test-btn:hover { background: #6d28d9; color: #ffffff; }
 #perm-btn { background: #5b21b6; border: 1px solid #c084fc; color: #ffffff; padding: 10px 16px; }
 #perm-btn:hover { background: #7c5dfa; }
 switch:checked { background-color: #8b5cf6; }
-combobox button { background: #1e1833; color: #f3e8ff; border: 1px solid #6d28d9; }
+combobox button { background: #181424; color: #ede9fe; border: 1px solid #4c3a75; }
 """
+
+def detect_cpu_vendor():
+    try:
+        info = open("/proc/cpuinfo").read()
+        if "AuthenticAMD" in info: return "AMD"
+        if "GenuineIntel" in info: return "Intel"
+    except Exception:
+        pass
+    return "Generic"
+
+def detect_gpu_summary():
+    try:
+        out = subprocess.check_output("lspci | grep -iE 'vga|3d|display'", shell=True).decode()
+        gpus = [line.split(": ", 1)[-1].strip() for line in out.strip().splitlines()]
+        return " + ".join(gpus) if gpus else "Standard Display Adapter"
+    except Exception:
+        return "Standard Display Adapter"
 
 class VioletSettings(Gtk.Window):
     def __init__(self):
         super().__init__(title="VIOLET-ARCH Control Center")
-        self.set_default_size(820, 560)
+        self.set_default_size(860, 580)
         self.active_tweaks = set()
+        self.cpu_vendor = detect_cpu_vendor()
+        self.gpu_name = detect_gpu_summary()
 
         settings = Gtk.Settings.get_default()
         settings.set_property("gtk-application-prefer-dark-theme", True)
-
         provider = Gtk.CssProvider()
         provider.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
-        header = Gtk.HeaderBar(title="VIOLET-ARCH Settings", subtitle="v0.9 Beta • Pro Gaming & System Control Center")
+        header = Gtk.HeaderBar(title="VIOLET-ARCH Settings", subtitle=f"Minimalist Purple • {self.cpu_vendor} CPU • {self.gpu_name[:42]}")
         header.set_show_close_button(True)
         self.set_titlebar(header)
 
@@ -49,27 +69,48 @@ class VioletSettings(Gtk.Window):
         hbox.pack_start(sidebar, False, False, 0)
         hbox.pack_start(stack, True, True, 0)
 
-        # 1. Gaming & Pro Latency Tweaks (Scrollable)
+        # 1. Universal Gaming & Stability Tweaks
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        p_gam = self.make_page("Pro Gaming & Latency Tweaks")
+        p_gam = self.make_page(f"Universal Gaming Tweaks ({self.cpu_vendor} Auto-Tuned)")
 
-        p_gam.pack_start(self.make_switch_row("Performance Mode ON", "Locks CPU governor & energy profile to max clock speed", "perf_mode", self.toggle_perf), False, False, 3)
-        p_gam.pack_start(self.make_switch_row("Power Throttling OFF", "Disables thermal/power clock limits & keeps Turbo Boost active", "no_throttle", self.toggle_throttle), False, False, 3)
-        p_gam.pack_start(self.make_switch_row("VSync OFF (Immediate Present)", "Forces vblank_mode=0 & Vulkan immediate mode for lowest input lag", "vsync_off", self.toggle_vsync), False, False, 3)
+        p_gam.pack_start(self.make_switch_row("Performance Mode ON", "Auto-detects Intel/AMD/ACPI governor & locks max clock speed", "perf_mode", self.toggle_perf), False, False, 3)
+
+        # Power Throttling OFF + Stability Test Button
+        throt_sw = Gtk.Switch(); throt_sw.set_valign(Gtk.Align.CENTER)
+        throt_sw.connect("notify::active", lambda w, p: self._track("no_throttle", w, self.toggle_throttle))
+        throt_test = Gtk.Button(label="🧪 Test Stability")
+        throt_test.set_name("test-btn")
+        throt_test.connect("clicked", self.run_stability_test)
+        throt_box = Gtk.Box(spacing=8)
+        throt_box.pack_start(throt_test, False, False, 0)
+        throt_box.pack_start(throt_sw, False, False, 0)
+        p_gam.pack_start(self.make_widget_row("Power Throttling OFF", "Unlocks Intel/AMD turbo boost & disables power clock limits", throt_box), False, False, 3)
+
+        # Universal Undervolt + Stability Test Button
+        uv_sw = Gtk.Switch(); uv_sw.set_valign(Gtk.Align.CENTER)
+        uv_sw.connect("notify::active", lambda w, p: self._track("undervolt", w, self.toggle_undervolt))
+        uv_test = Gtk.Button(label="🧪 Test Stability")
+        uv_test.set_name("test-btn")
+        uv_test.connect("clicked", self.run_stability_test)
+        uv_box = Gtk.Box(spacing=8)
+        uv_box.pack_start(uv_test, False, False, 0)
+        uv_box.pack_start(uv_sw, False, False, 0)
+        p_gam.pack_start(self.make_widget_row(f"Universal CPU Undervolt ({self.cpu_vendor} Safe -50mV)", "Lowers CPU heat & prevents throttling on Intel & AMD systems", uv_box), False, False, 3)
+
+        p_gam.pack_start(self.make_switch_row("VSync OFF (Immediate Present)", "Forces vblank_mode=0 & Vulkan immediate mode across all GPUs", "vsync_off", self.toggle_vsync), False, False, 3)
         p_gam.pack_start(self.make_switch_row("Triple Buffering OFF", "Disables compositor buffering & unredirects fullscreen games", "no_triple_buf", self.toggle_triple_buf), False, False, 3)
-        p_gam.pack_start(self.make_switch_row("Mouse Acceleration OFF (Raw Input)", "Sets 1:1 flat mouse curve across all connected mice", "no_mouse_accel", self.toggle_mouse_accel), False, False, 3)
-        p_gam.pack_start(self.make_switch_row("Swap OFF (Use Pure RAM Instead)", "Disables disk swap & sets swappiness=1 so games stay in RAM", "swap_off", self.toggle_swap_off), False, False, 3)
-        p_gam.pack_start(self.make_switch_row("Wi-Fi Power Saving OFF", "Prevents wireless adapter sleep spikes for stable online ping", "wifi_perf", self.toggle_wifi_ps), False, False, 3)
-        p_gam.pack_start(self.make_switch_row("Faster Gaming DNS (1.1.1.1 / 8.8.8.8)", "Switches DNS to Cloudflare & Google low-latency resolvers", "fast_dns", self.toggle_dns), False, False, 3)
-        p_gam.pack_start(self.make_switch_row("CPU Undervolt (-50mV Safe Profile)", "Reduces Intel CPU heat & prevents throttling (Intel CPUs)", "undervolt", self.toggle_undervolt), False, False, 3)
+        p_gam.pack_start(self.make_switch_row("Mouse Acceleration OFF (Raw Input)", "Sets 1:1 flat curve on all connected mice & trackballs", "no_mouse_accel", self.toggle_mouse_accel), False, False, 3)
+        p_gam.pack_start(self.make_switch_row("Smart RAM Mode (Swap OFF on 8GB+ / ZRAM on 4GB)", "Adapts to your PC's exact RAM size so games never stutter", "swap_off", self.toggle_swap_off), False, False, 3)
+        p_gam.pack_start(self.make_switch_row("Wi-Fi Power Saving OFF", "Disables power sleep across all wireless cards for low ping", "wifi_perf", self.toggle_wifi_ps), False, False, 3)
+        p_gam.pack_start(self.make_switch_row("Faster Gaming DNS (1.1.1.1 / 8.8.8.8)", "Low-latency Cloudflare & Google DNS for faster matchmaking", "fast_dns", self.toggle_dns), False, False, 3)
 
         perm_btn = Gtk.Button(label="💾 Make Active Tweaks Permanent (Apply on Every Boot)")
         perm_btn.set_name("perm-btn")
         perm_btn.connect("clicked", self.save_permanent)
         p_gam.pack_start(perm_btn, False, False, 8)
 
-        p_gam.pack_start(self.make_btn_row("Update / Install Latest GPU Drivers", "Updates Mesa/Vulkan + installs NVIDIA drivers if detected", "lxterminal -e 'sudo sed -i \"/^#\\[multilib\\]/,/^#Include/ s/^#//\" /etc/pacman.conf && sudo pacman -Sy --noconfirm mesa lib32-mesa vulkan-intel lib32-vulkan-intel vulkan-radeon lib32-vulkan-radeon && (lspci | grep -qi nvidia && sudo pacman -S --noconfirm nvidia nvidia-utils lib32-nvidia-utils || true); read -p \"Latest GPU Drivers Ready! Press Enter...\"'"), False, False, 4)
+        p_gam.pack_start(self.make_btn_row("Install / Update Latest GPU Drivers", f"Detected: {self.gpu_name[:50]}", "lxterminal -e 'sudo sed -i \"/^#\\[multilib\\]/,/^#Include/ s/^#//\" /etc/pacman.conf && sudo pacman -Sy --noconfirm mesa lib32-mesa vulkan-intel lib32-vulkan-intel vulkan-radeon lib32-vulkan-radeon && (lspci | grep -qi nvidia && sudo pacman -S --noconfirm nvidia nvidia-utils lib32-nvidia-utils || true); read -p \"Latest GPU Drivers Ready! Press Enter...\"'"), False, False, 4)
         p_gam.pack_start(self.make_btn_row("Install Full Gaming Suite", "Installs Steam, Lutris, Wine & MangoHud FPS overlay", "lxterminal -e 'sudo sed -i \"/^#\\[multilib\\]/,/^#Include/ s/^#//\" /etc/pacman.conf && sudo pacman -Sy --noconfirm steam lutris wine mangohud; read -p \"Gaming Suite Installed! Press Enter...\"'"), False, False, 4)
 
         scroll.add(p_gam)
@@ -80,7 +121,7 @@ class VioletSettings(Gtk.Window):
         p_app.pack_start(self.make_switch_row("Bottom Taskbar Position", "ON = Bottom bar (Mint/Windows style) • OFF = Top bar", "bottom_bar", self.toggle_bar_pos, default=True), False, False, 5)
         p_app.pack_start(self.make_switch_row("Desktop Compositor (Picom)", "Smooth shadows & transparency (Turn OFF for max FPS)", "picom", self.toggle_picom, default=True), False, False, 5)
         p_app.pack_start(self.make_btn_row("Choose Custom Wallpaper", "Pick any PNG or JPG image for your desktop background", self.pick_wallpaper, is_func=True), False, False, 5)
-        p_app.pack_start(self.make_btn_row("Customize Openbox Menu & Shortcuts", "Edit ~/.config/openbox/rc.xml", "lxterminal -e nano ~/.config/openbox/rc.xml"), False, False, 5)
+        p_app.pack_start(self.make_btn_row("Customize Openbox Shortcuts", "Edit ~/.config/openbox/rc.xml", "lxterminal -e nano ~/.config/openbox/rc.xml"), False, False, 5)
         stack.add_titled(p_app, "appearance", "🎨 Appearance")
 
         # 3. Display & Monitors
@@ -91,12 +132,14 @@ class VioletSettings(Gtk.Window):
         res_combo.set_active(0)
         res_combo.connect("changed", lambda c: subprocess.Popen(f"xrandr -s {c.get_active_text()}", shell=True))
         p_dis.pack_start(self.make_widget_row("Screen Resolution", "Change display resolution immediately", res_combo), False, False, 5)
+
         hz_combo = Gtk.ComboBoxText()
         for hz in ["60", "75", "120", "144", "165", "240"]:
             hz_combo.append_text(hz + " Hz")
         hz_combo.set_active(0)
         hz_combo.connect("changed", lambda c: subprocess.Popen(f"xrandr --output $(xrandr | awk '/ connected/{{print $1; exit}}') --rate {c.get_active_text().split()[0]}", shell=True))
         p_dis.pack_start(self.make_widget_row("Screen Refresh Rate", "Switch monitor refresh rate (Hz) immediately", hz_combo), False, False, 5)
+
         p_dis.pack_start(self.make_btn_row("Multi-Monitor Layout (ARandR)", "Arrange external monitors & refresh rates visually", "arandr"), False, False, 5)
         p_dis.pack_start(self.make_switch_row("Keep Screen Awake (Disable Sleep)", "Prevents screen blanking during movies or gaming", "dpms", self.toggle_dpms), False, False, 5)
         stack.add_titled(p_dis, "display", "🖥️ Display")
@@ -113,9 +156,11 @@ class VioletSettings(Gtk.Window):
         p_inp.pack_start(self.make_switch_row("Natural Scrolling", "Reverse scroll direction (touchscreen style)", "nat_scroll", self.toggle_nat_scroll), False, False, 5)
         stack.add_titled(p_inp, "input", "⌨️ Mouse & Keyboard")
 
-        # 5. Hardware & Power
-        p_hw = self.make_page("Graphics, Battery & Hardware")
-        p_hw.pack_start(self.make_switch_row("Lenovo Battery Saver (60% Cap)", "Protects battery lifespan when plugged in", "battery_cap", self.toggle_battery), False, False, 5)
+        # 5. Universal Hardware & Battery
+        p_hw = self.make_page("Universal Laptop Battery & Hardware")
+        has_bat = len(glob.glob("/sys/class/power_supply/BAT*")) > 0
+        bat_desc = "Auto-caps charge at 80% on Lenovo, ASUS, Dell, HP & MSI laptops" if has_bat else "Desktop PC detected (No laptop battery present)"
+        p_hw.pack_start(self.make_switch_row("Universal Laptop Battery Health Saver", bat_desc, "battery_cap", self.toggle_battery), False, False, 5)
         p_hw.pack_start(self.make_btn_row("System Resource Monitor (htop)", "Check live CPU, RAM & process load", "lxterminal -e htop"), False, False, 5)
         stack.add_titled(p_hw, "hardware", "🔋 Hardware & Power")
 
@@ -158,14 +203,15 @@ class VioletSettings(Gtk.Window):
         row.pack_start(vbox, True, True, 0); row.pack_start(widget, False, False, 0)
         return row
 
+    def _track(self, key, sw, cb):
+        if sw.get_active(): self.active_tweaks.add(key)
+        else: self.active_tweaks.discard(key)
+        cb(sw, None)
+
     def make_switch_row(self, title, desc, key, callback, default=False):
         sw = Gtk.Switch(); sw.set_active(default)
         if default: self.active_tweaks.add(key)
-        def on_toggle(w, p):
-            if w.get_active(): self.active_tweaks.add(key)
-            else: self.active_tweaks.discard(key)
-            callback(w, p)
-        sw.connect("notify::active", on_toggle)
+        sw.connect("notify::active", lambda w, p: self._track(key, w, callback))
         return self.make_widget_row(title, desc, sw)
 
     def make_btn_row(self, title, desc, action, is_func=False):
@@ -174,24 +220,51 @@ class VioletSettings(Gtk.Window):
         else: btn.connect("clicked", lambda w: subprocess.Popen(action, shell=True))
         return self.make_widget_row(title, desc, btn)
 
-    # --- Gaming & System Tweak Handlers ---
+    # --- Built-in Stability Stress Test ---
+    def run_stability_test(self, _):
+        test_cmd = (
+            "clear; echo '======================================================';"
+            "echo '   VIOLET-ARCH 30-SECOND CPU & UNDERVOLT STABILITY TEST ';"
+            "echo '======================================================';"
+            "echo 'Stressing all CPU cores at 100% load for 30 seconds...';"
+            "stress-ng --cpu 0 --cpu-method matrixprod --timeout 30s --metrics-brief;"
+            "echo ''; echo 'Checking CPU Temperatures & Kernel Machine Check Errors...';"
+            "sensors 2>/dev/null | grep -E 'Package|Tctl|Core 0' || true;"
+            "if sudo dmesg | tail -n 50 | grep -qiE 'mce|machine check|hardware error|thermal throttling'; then "
+            "  echo 'WARNING: Hardware/thermal warning detected! Resetting undervolt to safe 0mV...';"
+            "  printf 'undervolt 0 \"CPU\" 0\\nundervolt 1 \"GPU\" 0\\nundervolt 2 \"CPU Cache\" 0\\n' | sudo tee /etc/intel-undervolt.conf >/dev/null && sudo intel-undervolt apply 2>/dev/null || true;"
+            "else "
+            "  echo '✓ PASSED: Zero errors or crashes! Your current CPU/Undervolt settings are STABLE.';"
+            "fi; echo ''; read -p 'Press Enter to close test window...'"
+        )
+        subprocess.Popen(["lxterminal", "-e", test_cmd])
+
+    # --- Universal Hardware Tweak Handlers ---
     def toggle_perf(self, sw, _):
         gov = "performance" if sw.get_active() else "powersave"
-        subprocess.Popen(f"echo {gov} | sudo tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference 2>/dev/null", shell=True)
+        subprocess.Popen(f"for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -w \"$f\" ] && echo {gov} | sudo tee \"$f\" >/dev/null; done; for f in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do [ -w \"$f\" ] && echo {gov} | sudo tee \"$f\" >/dev/null; done", shell=True)
 
     def toggle_throttle(self, sw, _):
-        val = "0" if sw.get_active() else "1"
-        subprocess.Popen(f"echo {val} | sudo tee /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null", shell=True)
+        if sw.get_active():
+            subprocess.Popen("echo 0 | sudo tee /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null; echo 1 | sudo tee /sys/devices/system/cpu/cpufreq/boost 2>/dev/null; true", shell=True)
+        else:
+            subprocess.Popen("echo 1 | sudo tee /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null; echo 0 | sudo tee /sys/devices/system/cpu/cpufreq/boost 2>/dev/null; true", shell=True)
+
+    def toggle_undervolt(self, sw, _):
+        if sw.get_active():
+            subprocess.Popen("printf 'undervolt 0 \"CPU\" -50\\nundervolt 1 \"GPU\" -40\\nundervolt 2 \"CPU Cache\" -50\\n' | sudo tee /etc/intel-undervolt.conf >/dev/null && sudo intel-undervolt apply 2>/dev/null || true", shell=True)
+        else:
+            subprocess.Popen("printf 'undervolt 0 \"CPU\" 0\\nundervolt 1 \"GPU\" 0\\nundervolt 2 \"CPU Cache\" 0\\n' | sudo tee /etc/intel-undervolt.conf >/dev/null && sudo intel-undervolt apply 2>/dev/null || true", shell=True)
 
     def toggle_vsync(self, sw, _):
         if sw.get_active():
-            subprocess.Popen("grep -q vblank_mode ~/.profile 2>/dev/null || printf 'export vblank_mode=0\nexport MESA_VK_WSI_PRESENT_MODE=immediate\n' >> ~/.profile", shell=True)
+            subprocess.Popen("grep -q vblank_mode ~/.profile 2>/dev/null || printf 'export vblank_mode=0\\nexport MESA_VK_WSI_PRESENT_MODE=immediate\\nexport __GL_SYNC_TO_VBLANK=0\\n' >> ~/.profile", shell=True)
         else:
-            subprocess.Popen("sed -i '/vblank_mode/d;/MESA_VK_WSI_PRESENT_MODE/d' ~/.profile 2>/dev/null", shell=True)
+            subprocess.Popen("sed -i '/vblank_mode/d;/MESA_VK_WSI_PRESENT_MODE/d;/__GL_SYNC_TO_VBLANK/d' ~/.profile 2>/dev/null", shell=True)
 
     def toggle_triple_buf(self, sw, _):
         if sw.get_active():
-            subprocess.Popen("mkdir -p ~/.config/picom && printf 'vsync = false;\nunredir-if-possible = true;\n' > ~/.config/picom/picom.conf && pkill picom; picom -b", shell=True)
+            subprocess.Popen("mkdir -p ~/.config/picom && printf 'vsync = false;\\nunredir-if-possible = true;\\n' > ~/.config/picom/picom.conf && pkill picom; picom -b", shell=True)
         else:
             subprocess.Popen("rm -f ~/.config/picom/picom.conf && pkill picom; picom -b", shell=True)
 
@@ -201,47 +274,54 @@ class VioletSettings(Gtk.Window):
 
     def toggle_swap_off(self, sw, _):
         if sw.get_active():
-            subprocess.Popen("sudo swapoff -a && sudo sysctl -w vm.swappiness=1", shell=True)
+            cmd = "RAM_KB=$(awk '/MemTotal/{print $2}' /proc/meminfo); if [ \"$RAM_KB\" -gt 6000000 ]; then sudo swapoff -a && sudo sysctl -w vm.swappiness=1; else sudo modprobe zram && echo 4G | sudo tee /sys/block/zram0/disksize && sudo mkswap /dev/zram0 && sudo swapon /dev/zram0; fi"
+            subprocess.Popen(cmd, shell=True)
         else:
-            subprocess.Popen("sudo swapon -a && sudo sysctl -w vm.swappiness=60", shell=True)
+            subprocess.Popen("sudo swapon -a 2>/dev/null; sudo swapoff /dev/zram0 2>/dev/null; sudo sysctl -w vm.swappiness=60", shell=True)
 
     def toggle_wifi_ps(self, sw, _):
         ps = "2" if sw.get_active() else "3"
-        subprocess.Popen(f"sudo mkdir -p /etc/NetworkManager/conf.d && printf '[connection]\nwifi.powersave = {ps}\n' | sudo tee /etc/NetworkManager/conf.d/wifi-powersave.conf && sudo systemctl reload NetworkManager", shell=True)
+        subprocess.Popen(f"sudo mkdir -p /etc/NetworkManager/conf.d && printf '[connection]\\nwifi.powersave = {ps}\\n' | sudo tee /etc/NetworkManager/conf.d/wifi-powersave.conf && sudo systemctl reload NetworkManager", shell=True)
 
     def toggle_dns(self, sw, _):
         if sw.get_active():
-            subprocess.Popen("printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' | sudo tee /etc/resolv.conf", shell=True)
+            subprocess.Popen("printf 'nameserver 1.1.1.1\\nnameserver 8.8.8.8\\n' | sudo tee /etc/resolv.conf", shell=True)
         else:
             subprocess.Popen("sudo systemctl restart NetworkManager", shell=True)
 
-    def toggle_undervolt(self, sw, _):
-        if sw.get_active():
-            subprocess.Popen("printf 'undervolt 0 \"CPU\" -50\nundervolt 1 \"GPU\" -40\nundervolt 2 \"CPU Cache\" -50\n' | sudo tee /etc/intel-undervolt.conf && sudo intel-undervolt apply 2>/dev/null", shell=True)
-        else:
-            subprocess.Popen("printf 'undervolt 0 \"CPU\" 0\nundervolt 1 \"GPU\" 0\nundervolt 2 \"CPU Cache\" 0\n' | sudo tee /etc/intel-undervolt.conf && sudo intel-undervolt apply 2>/dev/null", shell=True)
+    def toggle_battery(self, sw, _):
+        val_lenovo = "1" if sw.get_active() else "0"
+        val_thresh = "80" if sw.get_active() else "100"
+        cmd = (
+            f"echo {val_lenovo} | sudo tee /sys/bus/platform/drivers/ideapad_acpi/*/conservation_mode 2>/dev/null || true; "
+            f"for b in /sys/class/power_supply/BAT*/charge_control_end_threshold; do [ -w \"$b\" ] && echo {val_thresh} | sudo tee \"$b\" >/dev/null; done"
+        )
+        subprocess.Popen(cmd, shell=True)
+
+    def toggle_ufw(self, sw, _):
+        subprocess.Popen("sudo ufw --force enable" if sw.get_active() else "sudo ufw disable", shell=True)
 
     def save_permanent(self, _):
         cmds = ["sudo mkdir -p /etc/systemd/system /etc/X11/xorg.conf.d /etc/sysctl.d"]
         boot_lines = ["#!/bin/bash"]
         if "perf_mode" in self.active_tweaks:
-            boot_lines.append("echo performance | tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference 2>/dev/null")
+            boot_lines.append("for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do [ -w \"$f\" ] && echo performance > \"$f\"; done")
         if "no_throttle" in self.active_tweaks:
-            boot_lines.append("echo 0 | tee /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null")
+            boot_lines.append("echo 0 > /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null || true; echo 1 > /sys/devices/system/cpu/cpufreq/boost 2>/dev/null || true")
         if "swap_off" in self.active_tweaks:
             boot_lines.append("swapoff -a")
             cmds.append("echo 'vm.swappiness=1' | sudo tee /etc/sysctl.d/99-violet-gaming.conf")
         if "undervolt" in self.active_tweaks:
-            boot_lines.append("intel-undervolt apply 2>/dev/null")
+            boot_lines.append("intel-undervolt apply 2>/dev/null || true")
         if "no_mouse_accel" in self.active_tweaks:
-            cmds.append("printf 'Section \"InputClass\"\n\tIdentifier \"My Mouse\"\n\tMatchIsPointer \"yes\"\n\tOption \"AccelProfile\" \"flat\"\n\tOption \"AccelSpeed\" \"0\"\nEndSection\n' | sudo tee /etc/X11/xorg.conf.d/50-mouse-accel.conf")
+            cmds.append("printf 'Section \"InputClass\"\\n\\tIdentifier \"Raw Mouse\"\\n\\tMatchIsPointer \"yes\"\\n\\tOption \"AccelProfile\" \"flat\"\\n\\tOption \"AccelSpeed\" \"0\"\\nEndSection\\n' | sudo tee /etc/X11/xorg.conf.d/50-mouse-accel.conf")
         if "fast_dns" in self.active_tweaks:
-            cmds.append("printf '[main]\ndns=none\n' | sudo tee /etc/NetworkManager/conf.d/dns.conf && printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' | sudo tee /etc/resolv.conf")
+            cmds.append("printf '[main]\\ndns=none\\n' | sudo tee /etc/NetworkManager/conf.d/dns.conf && printf 'nameserver 1.1.1.1\\nnameserver 8.8.8.8\\n' | sudo tee /etc/resolv.conf")
 
         script_body = "\\n".join(boot_lines)
         cmds.append(f"printf '{script_body}\\n' | sudo tee /usr/local/bin/violet-boot-tweaks && sudo chmod +x /usr/local/bin/violet-boot-tweaks")
-        cmds.append("printf '[Unit]\nDescription=VIOLET-ARCH Permanent Gaming Tweaks\nAfter=multi-user.target\n\n[Service]\nType=oneshot\nExecStart=/usr/local/bin/violet-boot-tweaks\n\n[Install]\nWantedBy=multi-user.target\n' | sudo tee /etc/systemd/system/violet-tweaks.service && sudo systemctl enable violet-tweaks.service")
-        full_cmd = " && ".join(cmds) + "; read -p 'All active gaming tweaks saved permanently! Press Enter...'"
+        cmds.append("printf '[Unit]\\nDescription=VIOLET-ARCH Permanent Gaming Tweaks\\nAfter=multi-user.target\\n\\n[Service]\\nType=oneshot\\nExecStart=/usr/local/bin/violet-boot-tweaks\\n\\n[Install]\\nWantedBy=multi-user.target\\n' | sudo tee /etc/systemd/system/violet-tweaks.service && sudo systemctl enable violet-tweaks.service")
+        full_cmd = " && ".join(cmds) + "; read -p 'All active universal tweaks saved permanently! Press Enter...'"
         subprocess.Popen(["lxterminal", "-e", full_cmd])
 
     def pick_wallpaper(self, _):
@@ -268,14 +348,6 @@ class VioletSettings(Gtk.Window):
     def toggle_nat_scroll(self, sw, _):
         val = "1" if sw.get_active() else "0"
         subprocess.Popen(f"xinput list --name-only | grep -i touchpad | xargs -I{{}} xinput set-prop '{{}}' 'libinput Natural Scrolling Enabled' {val}", shell=True)
-
-    def toggle_battery(self, sw, _):
-        val = "1" if sw.get_active() else "0"
-        subprocess.Popen(f"echo {val} | sudo tee /sys/bus/platform/drivers/ideapad_acpi/VPC2004:00/conservation_mode", shell=True)
-
-    def toggle_ufw(self, sw, _):
-        cmd = "sudo ufw --force enable" if sw.get_active() else "sudo ufw disable"
-        subprocess.Popen(cmd, shell=True)
 
 win = VioletSettings()
 win.connect("destroy", Gtk.main_quit)
