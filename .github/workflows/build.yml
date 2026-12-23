@@ -2,8 +2,6 @@ name: Build VIOLET-ARCH ISO
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
 
 jobs:
   build:
