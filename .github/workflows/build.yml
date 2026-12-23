@@ -1,4 +1,4 @@
-name: Build VIOLET-ARCH Beta ISO
+name: Build VIOLET-ARCH ISO
 
 on:
   workflow_dispatch:
@@ -15,15 +15,59 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Install archiso and build trimmed VIOLET-ARCH Beta ISO
+      - name: Build VIOLET-ARCH ISO with Custom Boot Menu, Boot Logo & Auto-Login
         run: |
-          pacman -Syu --noconfirm archiso
+          pacman -Syu --noconfirm archiso python
           cp -r /usr/share/archiso/configs/releng /tmp/violet-profile
           cp archiso/packages.x86_64 /tmp/violet-profile/packages.x86_64
           cp -r archiso/airootfs/* /tmp/violet-profile/airootfs/
 
-          # Strip heavy datacenter-only firmware to save ~250MB
-          printf '\nrm -rf /usr/lib/firmware/{netronome,liquidio,mellanox,qed,cxgb4,bnx2x}\n' >> /tmp/violet-profile/airootfs/root/customize_airootfs.sh
+          # Generate crisp VIOLET-ARCH geometric diamond 'V' boot logo & progress bar PNGs
+          python3 - << 'PY'
+          import zlib, struct, os
+          def save_png(path, w, h, rows):
+              raw = b"".join(rows)
+              def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+              png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
+              open(path, "wb").write(png)
+
+          out_dir = "/tmp/violet-profile/airootfs/usr/share/plymouth/themes/violet-minimal"
+          os.makedirs(out_dir, exist_ok=True)
+          W, H = 220, 220
+          cx, cy = W // 2, H // 2
+          rows = []
+          for y in range(H):
+              row = bytearray(b"\x00")
+              for x in range(W):
+                  dx, dy = abs(x - cx), abs(y - cy)
+                  dist = dx + dy
+                  # Outer geometric diamond ring (radius 84..92)
+                  if 84 <= dist <= 92:
+                      row.extend((124, 93, 250, 255))
+                  # Inner subtle diamond fill
+                  elif dist < 84:
+                      # Crisp 'V' emblem inside
+                      vx = abs(x - cx)
+                      vy = y - (cy - 34)
+                      if 0 <= vy <= 72 and abs(vx - (72 - vy) * 0.52) <= 6.5:
+                          row.extend((237, 233, 254, 255))
+                      else:
+                          row.extend((24, 20, 36, 255))
+                  else:
+                      row.extend((0, 0, 0, 0))
+              rows.append(bytes(row))
+          save_png(f"{out_dir}/logo.png", W, H, rows)
+          save_png(f"{out_dir}/bar_bg.png", 260, 6, [b"\x00" + bytes((38, 32, 56, 255)) * 260 for _ in range(6)])
+          save_png(f"{out_dir}/bar_fg.png", 260, 6, [b"\x00" + bytes((139, 92, 246, 255)) * 260 for _ in range(6)])
+          PY
+
+          # Add plymouth to live initramfs hooks so the boot logo shows immediately
+          if [ -f /tmp/violet-profile/airootfs/etc/mkinitcpio.conf.d/archiso.conf ]; then
+            sed -i 's/HOOKS=(base udev/HOOKS=(base udev plymouth/' /tmp/violet-profile/airootfs/etc/mkinitcpio.conf.d/archiso.conf
+          fi
+
+          # Strip heavy datacenter-only firmware to keep ISO fast to download
+          printf '\nrm -rf /usr/lib/firmware/{netronome,liquidio,mellanox,qed,cxgb4,bnx2x}\npasswd -d root\npasswd -d violet\nchown -R 1000:1000 /home/violet\nchmod +x /usr/local/bin/violet-*\n' >> /tmp/violet-profile/airootfs/root/customize_airootfs.sh
           chmod +x /tmp/violet-profile/airootfs/root/customize_airootfs.sh
 
           # Create live user 'violet' with home directory, autologin group & passwordless sudo
@@ -38,38 +82,122 @@ jobs:
           echo "violet ALL=(ALL) NOPASSWD: ALL" > /tmp/violet-profile/airootfs/etc/sudoers.d/violet
           chmod 440 /tmp/violet-profile/airootfs/etc/sudoers.d/violet
 
+          # Configure passwordless LightDM PAM so login NEVER bounces back
+          mkdir -p /tmp/violet-profile/airootfs/etc/pam.d
+          printf 'auth sufficient pam_permit.so\naccount sufficient pam_permit.so\npassword sufficient pam_permit.so\nsession sufficient pam_permit.so\n' > /tmp/violet-profile/airootfs/etc/pam.d/lightdm-autologin
+          printf 'auth sufficient pam_permit.so\naccount sufficient pam_permit.so\npassword sufficient pam_permit.so\nsession sufficient pam_permit.so\n' > /tmp/violet-profile/airootfs/etc/pam.d/lightdm
+
           # Fix /home/violet ownership at boot before LightDM starts
-          printf '[Unit]\nDescription=Fix violet home ownership before LightDM\nBefore=display-manager.service\n\n[Service]\nType=oneshot\nExecStart=/bin/bash -c "mkdir -p /home/violet && cp -rn /etc/skel/. /home/violet/ && chown -R 1000:1000 /home/violet && chmod +x /home/violet/.xinitrc"\n\n[Install]\nWantedBy=multi-user.target\n' > /tmp/violet-profile/airootfs/etc/systemd/system/violet-home-fix.service
+          printf '[Unit]\nDescription=Fix violet home ownership before LightDM\nBefore=display-manager.service\n\n[Service]\nType=oneshot\nExecStart=/bin/bash -c "mkdir -p /home/violet && cp -rn /etc/skel/. /home/violet/ && chown -R 1000:1000 /home/violet"\n\n[Install]\nWantedBy=multi-user.target\n' > /tmp/violet-profile/airootfs/etc/systemd/system/violet-home-fix.service
           ln -sf /etc/systemd/system/violet-home-fix.service /tmp/violet-profile/airootfs/etc/systemd/system/multi-user.target.wants/violet-home-fix.service
 
           # Enable LightDM, NetworkManager & UFW Firewall and disable TTY1 root autologin clash
           rm -rf /tmp/violet-profile/airootfs/etc/systemd/system/getty@tty1.service.d
           mkdir -p /tmp/violet-profile/airootfs/etc/lightdm
-          printf '[Seat:*]\nautologin-user=violet\nautologin-user-timeout=0\nautologin-session=violet\n' > /tmp/violet-profile/airootfs/etc/lightdm/lightdm.conf
+          printf '[Seat:*]\nautologin-user=violet\nautologin-user-timeout=0\nautologin-session=violet\nuser-session=violet\n' > /tmp/violet-profile/airootfs/etc/lightdm/lightdm.conf
           ln -sf /usr/lib/systemd/system/lightdm.service /tmp/violet-profile/airootfs/etc/systemd/system/display-manager.service
           ln -sf /usr/lib/systemd/system/NetworkManager.service /tmp/violet-profile/airootfs/etc/systemd/system/multi-user.target.wants/NetworkManager.service
           ln -sf /usr/lib/systemd/system/ufw.service /tmp/violet-profile/airootfs/etc/systemd/system/multi-user.target.wants/ufw.service
 
+          # Rebuild UEFI GRUB & Legacy Syslinux Boot Menus: Minimalist Purple + ONLY (Try Violet, Reboot, Shutdown + BIOS/Boot Keys)
+          python3 - << 'BOOT_PY'
+          import re
+          grub_path = "/tmp/violet-profile/grub/grub.cfg"
+          orig_grub = open(grub_path).read()
+          lin_m = re.search(r'^\s*linux\s+.*$', orig_grub, re.M)
+          ini_m = re.search(r'^\s*initrd\s+.*$', orig_grub, re.M)
+          linux_line = lin_m.group(0).strip() + " quiet splash loglevel=3 rd.udev.log_level=3 vt.global_cursor_default=0"
+          initrd_line = ini_m.group(0).strip()
+
+          new_grub = f"""insmod all_video
+          insmod gfxterm
+          terminal_output gfxterm
+          set default=0
+          set timeout=5
+          set menu_color_normal=light-magenta/black
+          set menu_color_highlight=white/magenta
+
+          menuentry "Try VIOLET-ARCH" {{
+              {linux_line}
+              {initrd_line}
+          }}
+
+          menuentry "Reboot" {{
+              reboot
+          }}
+
+          menuentry "Shutdown" {{
+              halt
+          }}
+
+          menuentry "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" {{
+              true
+          }}
+
+          menuentry "BIOS Keys: F2 / Del / F10    •    Boot Menu Keys: F12 / F11 / Esc / F8" {{
+              true
+          }}
+          """
+          open(grub_path, "w").write(new_grub)
+
+          # Legacy BIOS Syslinux Boot Menu
+          sys_linux_cfg = "/tmp/violet-profile/syslinux/archiso_sys-linux.cfg"
+          orig_sys = open(sys_linux_cfg).read()
+          k_m = re.search(r'^\s*LINUX\s+.*$', orig_sys, re.M)
+          i_m = re.search(r'^\s*INITRD\s+.*$', orig_sys, re.M)
+          a_m = re.search(r'^\s*APPEND\s+.*$', orig_sys, re.M)
+          if k_m and i_m and a_m:
+              new_sys = f"""LABEL violet
+          TEXT HELP
+          Boot into VIOLET-ARCH Minimalist Purple Live Environment
+          ENDTEXT
+          MENU LABEL Try VIOLET-ARCH
+          {k_m.group(0).strip()}
+          {i_m.group(0).strip()}
+          {a_m.group(0).strip()} quiet splash loglevel=3 vt.global_cursor_default=0
+
+          LABEL reboot
+          MENU LABEL Reboot
+          COM32 reboot.c32
+
+          LABEL poweroff
+          MENU LABEL Shutdown
+          COM32 poweroff.c32
+
+          MENU SEPARATOR
+          MENU LABEL BIOS Keys: F2 / Del / F10   •   Boot Menu Keys: F12 / F11 / Esc / F8
+          """
+              open(sys_linux_cfg, "w").write(new_sys)
+
+          sys_main = "/tmp/violet-profile/syslinux/archiso_sys.cfg"
+          if __import__("os").path.exists(sys_main):
+              open(sys_main, "w").write("""SERIAL 0 38400
+          UI vesamenu.c32
+          MENU TITLE VIOLET-ARCH
+          MENU BACKGROUND #ff12101a
+          MENU COLOR border       30;44   #40362a54 #00000000 std
+          MENU COLOR title        1;36;44 #ffc4b5fd #00000000 std
+          MENU COLOR sel          7;37;40 #ffffffff #ff7c5dfa all
+          MENU COLOR unsel        37;44   #ffede9fe #00000000 std
+          MENU COLOR help         37;40   #ffa78bfa #00000000 none
+          MENU COLOR timeout_msg  37;40   #ffa78bfa #00000000 none
+          MENU COLOR timeout      1;37;40 #ffc4b5fd #00000000 none
+          TIMEOUT 50
+          DEFAULT violet
+          INCLUDE archiso_sys-linux.cfg
+          """)
+          BOOT_PY
+
           # Set VIOLET-ARCH branding & maximum zstd compression
-          sed -i 's/iso_name="archlinux"/iso_name="violet-arch-beta"/' /tmp/violet-profile/profiledef.sh
+          sed -i 's/iso_name="archlinux"/iso_name="violet-arch"/' /tmp/violet-profile/profiledef.sh
           sed -i 's/iso_label="ARCH_/iso_label="VIOLET_/' /tmp/violet-profile/profiledef.sh
           sed -i 's/-Xcompression-level 15/-Xcompression-level 19/g' /tmp/violet-profile/profiledef.sh
-          echo 'PRETTY_NAME="VIOLET-ARCH Beta"' > /tmp/violet-profile/airootfs/etc/os-release
-
-          # Rebrand & theme UEFI GRUB & Legacy Syslinux USB Boot Menus to Minimalist Purple
-          find /tmp/violet-profile/grub /tmp/violet-profile/efiboot /tmp/violet-profile/syslinux -type f 2>/dev/null | xargs -r sed -i 's/Arch Linux install medium/VIOLET-ARCH Gaming OS/g'
-          if [ -f /tmp/violet-profile/grub/grub.cfg ]; then
-            sed -i '1i set menu_color_normal=light-magenta/black\nset menu_color_highlight=white/magenta' /tmp/violet-profile/grub/grub.cfg
-          fi
-          if [ -f /tmp/violet-profile/syslinux/archiso_sys.cfg ]; then
-            sed -i 's/MENU COLOR sel.*/MENU COLOR sel 7;37;45 #ffffffff #ff7c5dfa all/' /tmp/violet-profile/syslinux/archiso_sys.cfg
-            sed -i 's/MENU COLOR title.*/MENU COLOR title 1;36;40 #ffc4b5fd #00000000 std/' /tmp/violet-profile/syslinux/archiso_sys.cfg
-          fi
+          echo 'PRETTY_NAME="VIOLET-ARCH"' > /tmp/violet-profile/airootfs/etc/os-release
 
           mkarchiso -v -w /tmp/work -o /tmp/out /tmp/violet-profile
 
-      - name: Upload VIOLET-ARCH Beta ISO
+      - name: Upload VIOLET-ARCH ISO
         uses: actions/upload-artifact@v5
         with:
-          name: VIOLET-ARCH-BETA-ISO
+          name: VIOLET-ARCH-ISO
           path: /tmp/out/*.iso

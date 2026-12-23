@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Violet Minimal
+Description=Minimalist Purple Boot Logo for VIOLET-ARCH
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/violet-minimal
+ScriptFile=/usr/share/plymouth/themes/violet-minimal/violet-minimal.script

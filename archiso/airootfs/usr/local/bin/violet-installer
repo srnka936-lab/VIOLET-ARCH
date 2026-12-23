@@ -117,11 +117,11 @@ echo "Formatting {part} as ext4..."
 sudo mkfs.ext4 -F {part}
 sudo mount {part} /mnt
 echo "Installing VIOLET-ARCH base system (this takes a few minutes)..."
-sudo pacstrap -K /mnt base linux linux-firmware networkmanager network-manager-applet xorg-server xorg-xinit xf86-video-intel xf86-video-amdgpu xf86-input-libinput lightdm lightdm-gtk-greeter openbox tint2 rofi picom feh pcmanfm lxterminal pipewire pipewire-pulse wireplumber pavucontrol mesa vulkan-intel vulkan-radeon gamemode python python-gobject gtk3 papirus-icon-theme grub efibootmgr os-prober sudo htop nano
+sudo pacstrap -K /mnt base linux linux-firmware networkmanager network-manager-applet xorg-server xorg-xinit xf86-video-intel xf86-video-amdgpu xf86-input-libinput lightdm lightdm-gtk-greeter openbox tint2 rofi picom feh pcmanfm lxterminal pipewire pipewire-pulse wireplumber pavucontrol mesa vulkan-intel vulkan-radeon gamemode python python-gobject gtk3 papirus-icon-theme plymouth grub efibootmgr os-prober sudo htop nano
 sudo genfstab -U /mnt >> /mnt/etc/fstab
 sudo cp -r /etc/skel/. /mnt/home/{user}/
 sudo cp -r /usr/share/themes/Obsidian-Violet /mnt/usr/share/themes/
-sudo cp /usr/local/bin/violet-settings /mnt/usr/local/bin/
+sudo cp /usr/local/bin/violet-* /mnt/usr/local/bin/ && cp -r /usr/share/xsessions /mnt/usr/share/ && cp -r /usr/share/plymouth/themes/violet-minimal /mnt/usr/share/plymouth/themes/ && mkdir -p /mnt/etc/plymouth && cp /etc/plymouth/plymouthd.conf /mnt/etc/plymouth/
 sudo arch-chroot /mnt bash -c '
 ln -sf /usr/share/zoneinfo/{tz} /etc/localtime
 hwclock --systohc
@@ -135,9 +135,9 @@ echo "root:{pw}" | chpasswd
 chown -R {user}:{user} /home/{user}
 echo "%wheel ALL=(ALL:ALL) ALL" > /etc/sudoers.d/wheel
 mkdir -p /etc/lightdm
-printf "[Seat:*]\\nautologin-user={user}\\nautologin-session=openbox\\n" > /etc/lightdm/lightdm.conf
+printf "[Seat:*]\\nautologin-user={user}\\nautologin-session=violet\nuser-session=violet\\n" > /etc/lightdm/lightdm.conf
 systemctl enable lightdm NetworkManager
-echo "GRUB_DISABLE_OS_PROBER=false" >> /etc/default/grub
+echo "GRUB_DISABLE_OS_PROBER=false" >> /etc/default/grub\nsed -i "s/GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT=\"quiet splash loglevel=3\"/" /etc/default/grub\nsed -i "s/HOOKS=(base udev/HOOKS=(base udev plymouth/" /etc/mkinitcpio.conf && mkinitcpio -P
 if [ -d /sys/firmware/efi ]; then
   grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=VIOLET-ARCH || grub-install --target=x86_64-efi --efi-directory=/boot --bootloader-id=VIOLET-ARCH
 else
