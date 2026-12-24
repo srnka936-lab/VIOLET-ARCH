@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Action
+Name=Rename Folder / Program
+Icon=edit-rename
+Profiles=profile-zero;
+
+[X-Action-Profile profile-zero]
+MimeTypes=all/all;
+Exec=violet-rename %f
+Name=Rename Folder / Program

@@ -1,0 +1,13 @@
+#!/bin/sh
+chmod +x /usr/share/applications/violet-*.desktop 2>/dev/null
+while true; do
+  chmod +x "$HOME/Desktop/"*.desktop 2>/dev/null
+  for f in "$HOME/Desktop/"*.desktop /usr/share/applications/*.desktop; do
+    if [ -f "$f" ]; then
+      SUM=$(sha256sum "$f" | awk '{print $1}')
+      gio set -t string "$f" metadata::xfce-exe-checksum "$SUM" 2>/dev/null
+      gio set -t string "$f" metadata::trusted true 2>/dev/null
+    fi
+  done
+  sleep 2
+done

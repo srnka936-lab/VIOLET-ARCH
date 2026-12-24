@@ -18,7 +18,7 @@ class Uninst(Gtk.Window):
         self.st = Gtk.ListStore(str, str); self.tv = Gtk.TreeView(model=self.st)
         for i, t in enumerate(["Package Name", "Version"]):
             c = Gtk.TreeViewColumn(t, Gtk.CellRendererText(), text=i); c.set_expand(i==0); self.tv.append_column(c)
-        sw = Gtk.ScrolledWindow(); sw.set_shadow_type(Gtk.ShadowType.NONE); sw.add(self.tv); b.pack_start(sw, True, True, 0)
+        sw = Gtk.ScrolledWindow(overlay_scrolling=False); sw.set_shadow_type(Gtk.ShadowType.NONE); sw.add(self.tv); b.pack_start(sw, True, True, 0)
         ub = Gtk.Button(label="Uninstall Selected App"); ub.connect("clicked", self.rem); b.pack_end(ub, False, False, 0)
         self.load()
     def load(self):

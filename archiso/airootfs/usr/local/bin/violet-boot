@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+import os, subprocess, gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk
+
+CSS = b"*{border-radius:0px;box-shadow:none;background-image:none} window{background:#12101a;color:#ede9fe} button{background:#1e1830;color:#ede9fe;border:1px solid #7c5dfa;padding:8px 14px;font-weight:bold} button:hover{background:#7c5dfa;color:#fff} frame{border:1px solid #4c3a75;padding:10px}"
+
+def detect_oses():
+    oses = [("VIOLET-ARCH (Current System)", "violet", "local")]
+    out = subprocess.getoutput("sudo os-prober 2>/dev/null || os-prober 2>/dev/null")
+    for line in out.splitlines():
+        parts = line.split(":")
+        if len(parts) >= 3:
+            oses.append((f"{parts[1]} ({parts[0]})", parts[0], parts[2]))
+    return oses
+
+class VioletBoot(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="VIOLET Boot & Dual-Boot Manager")
+        self.set_default_size(520, 340); self.set_position(Gtk.WindowPosition.CENTER)
+        p = Gtk.CssProvider(); p.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10); b.set_border_width(18); self.add(b)
+        t = Gtk.Label(xalign=0); t.set_markup("<span size='large' weight='bold' foreground='#c084fc'>VIOLET Boot &amp; Dual-Boot Switcher</span>")
+        sub = Gtk.Label(xalign=0); sub.set_text("Single-OS boots instantly. When dual-booting, pick an OS below to reboot directly into it:")
+        sub.set_line_wrap(True); b.pack_start(t, False, False, 0); b.pack_start(sub, False, False, 4)
+        self.combo = Gtk.ComboBoxText()
+        self.oses = detect_oses()
+        for label, _, _ in self.oses: self.combo.append_text(label)
+        self.combo.set_active(0); b.pack_start(self.combo, False, False, 6)
+        self.st = Gtk.Label(xalign=0); self.st.set_markup("<span foreground='#a78bfa'>Boot mode: Instant boot when 1 OS is present; Dual-Boot menu active when 2+ OSes are detected.</span>")
+        self.st.set_line_wrap(True); b.pack_start(self.st, False, False, 4)
+        row = Gtk.Box(spacing=8)
+        rbtn = Gtk.Button(label="Reboot Into Selected OS ↻")
+        rbtn.connect("clicked", self.reboot_to)
+        cbtn = Gtk.Button(label="Close"); cbtn.connect("clicked", lambda *_: Gtk.main_quit())
+        row.pack_start(cbtn, False, False, 0); row.pack_end(rbtn, False, False, 0)
+        b.pack_end(row, False, False, 0)
+
+    def reboot_to(self, _):
+        idx = self.combo.get_active()
+        _, dev, kind = self.oses[idx]
+        if dev == "violet":
+            subprocess.Popen(["systemctl", "reboot"])
+        elif os.path.isdir("/sys/firmware/efi"):
+            num = subprocess.getoutput("efibootmgr | grep -iv violet | grep -E 'Boot[0-9]{4}\\*' | head -n1 | sed 's/Boot\\([0-9A-Fa-f]*\\).*/\\1/'").strip()
+            if num: subprocess.run(["sudo", "efibootmgr", "--bootnext", num])
+            subprocess.Popen(["systemctl", "reboot"])
+        else:
+            subprocess.run(["sudo", "extlinux", "--once=other", "/boot/syslinux"])
+            subprocess.Popen(["systemctl", "reboot"])
+
+w = VioletBoot(); w.connect("destroy", Gtk.main_quit); w.show_all(); Gtk.main()

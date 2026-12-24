@@ -15,7 +15,7 @@ class KbWin(Gtk.Window):
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8); v.set_border_width(12); self.add(v)
         self.e = Gtk.Entry(placeholder_text="Search language..."); self.e.connect("changed", self.fill); v.pack_start(self.e, False, False, 0)
-        sw = Gtk.ScrolledWindow(); sw.set_shadow_type(Gtk.ShadowType.NONE); sw.set_overlay_scrolling(False)
+        sw = Gtk.ScrolledWindow(overlay_scrolling=False); sw.set_shadow_type(Gtk.ShadowType.NONE); sw.set_overlay_scrolling(False)
         self.lb = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4); sw.add(self.lb); v.pack_start(sw, True, True, 0)
         self.fill(None)
     def fill(self, _):

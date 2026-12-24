@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+import ctypes
+
+x11 = ctypes.cdll.LoadLibrary("libX11.so.6")
+x11.XOpenDisplay.restype = ctypes.c_void_p
+x11.XInternAtom.restype = ctypes.c_ulong
+x11.XRootWindow.restype = ctypes.c_ulong
+
+dpy = ctypes.c_void_p(x11.XOpenDisplay(None))
+if not dpy:
+    raise SystemExit(1)
+
+screen = x11.XDefaultScreen(dpy)
+root = x11.XRootWindow(dpy, screen)
+
+def atom(name):
+    return x11.XInternAtom(dpy, name.encode("ascii"), 0)
+
+A_CARDINAL = atom("CARDINAL")
+A_WINDOW = atom("WINDOW")
+A_ATOM = atom("ATOM")
+A_STRING = atom("STRING")
+A_CLIENT_LIST = atom("_NET_CLIENT_LIST_STACKING")
+A_CLIENT_FALLBACK = atom("_NET_CLIENT_LIST")
+A_ACTIVE_WIN = atom("_NET_ACTIVE_WINDOW")
+A_CUR_DESK = atom("_NET_CURRENT_DESKTOP")
+A_WM_DESK = atom("_NET_WM_DESKTOP")
+A_WORKAREA = atom("_NET_WORKAREA")
+A_WIN_TYPE = atom("_NET_WM_WINDOW_TYPE")
+A_TYPE_NORMAL = atom("_NET_WM_WINDOW_TYPE_NORMAL")
+A_WM_STATE = atom("_NET_WM_STATE")
+A_STATE_HIDDEN = atom("_NET_WM_STATE_HIDDEN")
+A_STATE_SKIP_TB = atom("_NET_WM_STATE_SKIP_TASKBAR")
+A_STATE_MAX_H = atom("_NET_WM_STATE_MAXIMIZED_HORZ")
+A_STATE_MAX_V = atom("_NET_WM_STATE_MAXIMIZED_VERT")
+A_STATE_FULL = atom("_NET_WM_STATE_FULLSCREEN")
+A_MOVERESIZE = atom("_NET_MOVERESIZE_WINDOW")
+A_FRAME_EXTENTS = atom("_NET_FRAME_EXTENTS")
+A_WM_CLASS = atom("WM_CLASS")
+
+EXCLUDED = {
+    "violet-start", "violet-wifi", "violet-notif", "violet-time",
+    "violet-calendar", "violet-tray", "violet-widget", "violet-kb-picker",
+    "violet-osd", "violet-lock", "tint2", "nm-applet",
+}
+
+def get_prop(win, prop, req_type=0, max_len=512):
+    at, af = ctypes.c_ulong(), ctypes.c_int()
+    ni, ba, data = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_void_p()
+    st = x11.XGetWindowProperty(
+        dpy, ctypes.c_ulong(win), ctypes.c_ulong(prop),
+        0, max_len, 0, ctypes.c_ulong(req_type),
+        ctypes.byref(at), ctypes.byref(af),
+        ctypes.byref(ni), ctypes.byref(ba), ctypes.byref(data)
+    )
+    if st != 0 or not data.value:
+        return None
+    try:
+        cnt, fmt = ni.value, af.value
+        if fmt == 32:
+            arr = ctypes.cast(data, ctypes.POINTER(ctypes.c_ulong * cnt)).contents
+            return [int(arr[i]) for i in range(cnt)]
+        if fmt == 8:
+            return ctypes.string_at(data, cnt)
+    finally:
+        x11.XFree(data)
+    return None
+
+class XClientMessageEvent(ctypes.Structure):
+    _fields_ = [
+        ("type", ctypes.c_int), ("serial", ctypes.c_ulong),
+        ("send_event", ctypes.c_int), ("display", ctypes.c_void_p),
+        ("window", ctypes.c_ulong), ("message_type", ctypes.c_ulong),
+        ("format", ctypes.c_int), ("data", ctypes.c_long * 5),
+    ]
+
+def send_msg(win, msg_type, d0=0, d1=0, d2=0, d3=0, d4=0):
+    ev = XClientMessageEvent(
+        33, 0, 1, dpy, win, msg_type, 32,
+        (ctypes.c_long * 5)(d0, d1, d2, d3, d4)
+    )
+    mask = (1 << 20) | (1 << 19)
+    x11.XSendEvent(dpy, ctypes.c_ulong(root), 0, ctypes.c_long(mask), ctypes.byref(ev))
+
+def is_tileable(win, cur_desk):
+    desk = get_prop(win, A_WM_DESK, A_CARDINAL, 1)
+    if desk is not None and (desk[0] == 0xFFFFFFFF or desk[0] != cur_desk):
+        return False
+    wtypes = get_prop(win, A_WIN_TYPE, A_ATOM, 16)
+    if wtypes and A_TYPE_NORMAL not in wtypes:
+        return False
+    states = get_prop(win, A_WM_STATE, A_ATOM, 32) or []
+    if A_STATE_HIDDEN in states or A_STATE_SKIP_TB in states:
+        return False
+    wm_class = get_prop(win, A_WM_CLASS, A_STRING, 256)
+    if isinstance(wm_class, bytes):
+        for p in wm_class.split(b"\x00"):
+            if p.decode("utf-8", errors="ignore").lower() in EXCLUDED:
+                return False
+    return True
+
+def place_window(win, x, y, w, h):
+    send_msg(win, A_WM_STATE, 0, A_STATE_MAX_H, A_STATE_MAX_V, 1, 0)
+    send_msg(win, A_WM_STATE, 0, A_STATE_FULL, 0, 1, 0)
+    ext = get_prop(win, A_FRAME_EXTENTS, A_CARDINAL, 4)
+    l, r, t, b = ext if (ext and len(ext) == 4) else (0, 0, 0, 0)
+    iw = max(120, int(w - l - r))
+    ih = max(80, int(h - t - b))
+    flags = 1 | (0x0F << 8) | (1 << 12)
+    send_msg(win, A_MOVERESIZE, flags, int(x), int(y), iw, ih)
+
+def main():
+    cd = get_prop(root, A_CUR_DESK, A_CARDINAL, 1)
+    cur_desk = cd[0] if cd else 0
+    wa = get_prop(root, A_WORKAREA, A_CARDINAL, 64)
+    if wa and len(wa) >= (cur_desk + 1) * 4:
+        wx, wy, ww, wh = wa[cur_desk * 4 : cur_desk * 4 + 4]
+    elif wa and len(wa) >= 4:
+        wx, wy, ww, wh = wa[0:4]
+    else:
+        wx, wy = 0, 0
+        ww = x11.XDisplayWidth(dpy, screen)
+        wh = x11.XDisplayHeight(dpy, screen) - 48
+    clients = get_prop(root, A_CLIENT_LIST, A_WINDOW, 512) or get_prop(root, A_CLIENT_FALLBACK, A_WINDOW, 512) or []
+    wins = [w for w in reversed(clients) if is_tileable(w, cur_desk)]
+    act = get_prop(root, A_ACTIVE_WIN, A_WINDOW, 1)
+    if act and act[0] in wins:
+        wins.remove(act[0])
+        wins.insert(0, act[0])
+    wins = wins[:4]
+    n = len(wins)
+    if n == 0:
+        return
+    hw, rw = ww // 2, ww - (ww // 2)
+    hh, bh = wh // 2, wh - (wh // 2)
+    if n == 1:
+        slots = [(wx, wy, ww, wh)]
+    elif n == 2:
+        slots = [(wx, wy, hw, wh), (wx + hw, wy, rw, wh)]
+    elif n == 3:
+        slots = [(wx, wy, hw, wh), (wx + hw, wy, rw, hh), (wx + hw, wy + hh, rw, bh)]
+    else:
+        slots = [(wx, wy, hw, hh), (wx, wy + hh, hw, bh), (wx + hw, wy, rw, hh), (wx + hw, wy + hh, rw, bh)]
+    for win, (sx, sy, sw, sh) in zip(wins, slots):
+        place_window(win, sx, sy, sw, sh)
+    x11.XFlush(dpy)
+
+if __name__ == "__main__":
+    main()

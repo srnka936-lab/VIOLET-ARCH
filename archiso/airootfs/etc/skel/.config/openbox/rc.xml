@@ -21,11 +21,12 @@
     <keybind key="C-A-Right"><action name="GoToDesktop"><to>right</to><wrap>yes</wrap></action></keybind>
     <keybind key="C-A-S-Left"><action name="SendToDesktop"><to>left</to><wrap>yes</wrap></action></keybind>
     <keybind key="C-A-S-Right"><action name="SendToDesktop"><to>right</to><wrap>yes</wrap></action></keybind>
+    <keybind key="C-A-Down"><action name="Execute"><command>violet-tile</command></action></keybind>
+    <keybind key="C-A-Up"><action name="Maximize"/></keybind>
   </keyboard>
   <mouse>
     <screenEdgeWarpTime>0</screenEdgeWarpTime>
-    <context name="Titlebar"><mousebind button="Left" action="Drag"><action name="Move"/></mousebind>
-      <mousebind button="Left" action="Release"><action name="Execute"><command>violet-snap</command></action></mousebind></context>
+    <context name="Titlebar"><mousebind button="Left" action="Drag"><action name="Move"/></mousebind></context>
     <context name="Close"><mousebind button="Left" action="Click"><action name="Close"/></mousebind></context>
     <context name="Iconify"><mousebind button="Left" action="Click"><action name="Iconify"/></mousebind></context>
     <context name="Maximize"><mousebind button="Left" action="Click"><action name="ToggleMaximize"/></mousebind></context>

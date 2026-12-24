@@ -22,7 +22,7 @@ class TaskMgr(Gtk.Window):
         self.tree = Gtk.TreeView(model=self.store)
         for i, title in enumerate(["PID", "Process", "CPU %", "RAM"]):
             col = Gtk.TreeViewColumn(title, Gtk.CellRendererText(), text=i); col.set_expand(i == 1); self.tree.append_column(col)
-        sw = Gtk.ScrolledWindow(); sw.set_shadow_type(Gtk.ShadowType.NONE); sw.add(self.tree); v.pack_start(sw, True, True, 0)
+        sw = Gtk.ScrolledWindow(overlay_scrolling=False); sw.set_shadow_type(Gtk.ShadowType.NONE); sw.add(self.tree); v.pack_start(sw, True, True, 0)
         bot = Gtk.Box(spacing=8)
         kb = Gtk.Button(label="End Process"); kb.connect("clicked", self.kill_proc)
         bot.pack_end(kb, False, False, 0); v.pack_end(bot, False, False, 0)

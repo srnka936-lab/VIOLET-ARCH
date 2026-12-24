@@ -30,7 +30,7 @@ class VioletInstaller(Gtk.Window):
         self.add(self.stack)
 
         # Step 1: Welcome, Keyboard & Timezone
-        p1 = self.make_step("Step 1 of 3: Region & Keyboard", "System Language: English (en_US) • Choose your keyboard layout and timezone:")
+        p1 = self.make_step("Step 1 of 4: Region & Keyboard", "System Language: English (en_US) • Choose your keyboard layout and timezone:")
         self.selected_kb = "us"
         self.kb_btn = Gtk.Button(label="English (US) [us]  ▾")
         def pick_kb(_):
@@ -48,7 +48,7 @@ class VioletInstaller(Gtk.Window):
         self.stack.add_named(p1, "step1")
 
         # Step 2: Partition & Dual-Boot
-        p2 = self.make_step("Step 2 of 3: Disk Setup (Single OS or Dual-Boot)", "Choose whether to erase an entire drive for VIOLET-ARCH only, or pick an existing partition to dual-boot alongside Linux Mint / Windows:")
+        p2 = self.make_step("Step 2 of 4: Disk Setup (Single OS or Dual-Boot)", "Choose whether to erase an entire drive for VIOLET-ARCH only, or pick an existing partition to dual-boot alongside Linux Mint / Windows:")
         self.rb_erase = Gtk.RadioButton.new_with_label_from_widget(None, "Erase Entire Disk & Install VIOLET-ARCH Only (Auto-Partition)")
         self.rb_dual = Gtk.RadioButton.new_with_label_from_widget(self.rb_erase, "Install on Existing Partition (Dual-Boot alongside Mint / Windows)")
         p2.pack_start(self.rb_erase, False, False, 2)
@@ -56,9 +56,16 @@ class VioletInstaller(Gtk.Window):
 
         self.disk_combo = Gtk.ComboBoxText()
         self.part_combo = Gtk.ComboBoxText()
-        self.refresh_parts()
         p2.pack_start(self.row("Whole Drive (for Erase Disk):", self.disk_combo), False, False, 4)
         p2.pack_start(self.row("Existing Partition (for Dual-Boot):", self.part_combo), False, False, 4)
+        self.split_combo = Gtk.ComboBoxText()
+        self.split_desc = Gtk.Label(xalign=0); self.split_desc.set_line_wrap(True)
+        self.split_desc.set_markup("<span size='small' foreground='#a78bfa'>Select a partition above to view supported Dual-Boot split ratios.</span>")
+        p2.pack_start(self.row("Dual-Boot Disk Allocation:", self.split_combo), False, False, 4)
+        p2.pack_start(self.split_desc, False, False, 2)
+        self.part_combo.connect("changed", lambda _: self.update_split_options())
+        self.split_combo.connect("changed", lambda _: self.update_split_desc())
+        self.refresh_parts()
 
         tools_box = Gtk.Box(spacing=8)
         gp_btn = Gtk.Button(label="Open GParted Partition Manager")
@@ -78,7 +85,7 @@ class VioletInstaller(Gtk.Window):
         self.stack.add_named(p2, "step2")
 
         # Step 3: User Account & Install
-        p3 = self.make_step("Step 3 of 3: Create Your Account", "Enter your username, password, and PC name:")
+        p3 = self.make_step("Step 3 of 4: Create Your Account", "Enter your username, password, and PC name:")
         self.user_entry = Gtk.Entry(); self.user_entry.set_text("violet")
         self.pass_entry = Gtk.Entry(); self.pass_entry.set_visibility(False); self.pass_entry.set_text("violet")
         self.host_entry = Gtk.Entry(); self.host_entry.set_text("violet-pc")
@@ -94,6 +101,15 @@ class VioletInstaller(Gtk.Window):
         nav3.pack_start(back3, False, False, 0); nav3.pack_end(inst_btn, False, False, 0)
         p3.pack_end(nav3, False, False, 6)
         self.stack.add_named(p3, "step3")
+        p4 = self.make_step("Step 4 of 4: Installing VIOLET-ARCH...", "Installing VIOLET-ARCH in the terminal window...")
+        self.done_lbl = Gtk.Label(xalign=0); self.done_lbl.set_line_wrap(True)
+        self.done_lbl.set_markup("<span foreground='#a78bfa'>Please wait until the terminal finishes, then click Reboot Computer Now and unplug your USB once the screen goes black.</span>")
+        p4.pack_start(self.done_lbl, False, False, 8)
+        n4 = Gtk.Box(spacing=8)
+        cb = Gtk.Button(label="Close"); cb.connect("clicked", lambda _: Gtk.main_quit())
+        self.rbt_btn = Gtk.Button(label="Reboot Computer Now ↻"); self.rbt_btn.set_sensitive(False); self.rbt_btn.connect("clicked", lambda _: subprocess.Popen(["systemctl", "reboot"]))
+        n4.pack_start(cb, False, False, 0); n4.pack_end(self.rbt_btn, False, False, 0)
+        p4.pack_end(n4, False, False, 6); self.stack.add_named(p4, "step4")
 
     def make_step(self, title, desc):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -110,19 +126,58 @@ class VioletInstaller(Gtk.Window):
         return h
 
     def refresh_parts(self):
+        self.disk_combo.remove_all()
+        for l in subprocess.check_output("lsblk -lnpo NAME,SIZE,TYPE | awk '$3==\"disk\" && $1 !~ /loop|sr|fd/{print $1\" (\"$2\")\"}'", shell=True).decode().splitlines(): self.disk_combo.append_text(l)
+        self.disk_combo.set_active(0)
         self.part_combo.remove_all()
         out = subprocess.check_output("lsblk -lnpo NAME,SIZE,TYPE | awk '$3==\"part\"{print $1\" (\"$2\")\"}'", shell=True).decode()
         for line in out.strip().splitlines():
             self.part_combo.append_text(line)
         self.part_combo.set_active(0)
+        self.update_split_options()
+
+    def update_split_options(self):
+        self.split_combo.remove_all()
+        self.split_choices = []
+        txt = self.part_combo.get_active_text()
+        if not txt: return
+        dev = txt.split()[0]
+        try:
+            tot_b = int(subprocess.check_output(f"lsblk -bno SIZE {dev}", shell=True).decode().strip())
+            fstype = subprocess.check_output(f"lsblk -no FSTYPE {dev}", shell=True).decode().strip()
+        except Exception:
+            tot_b, fstype = 0, ""
+        tot_gb = tot_b / (1024**3)
+        used_gb = 2.0
+        try:
+            ub = subprocess.check_output(f"lsblk -bno FSUSED {dev}", shell=True).decode().strip()
+            if ub.isdigit(): used_gb = int(ub) / (1024**3)
+        except Exception: pass
+        self.split_choices.append((0, f"Use Selected Partition As-Is ({tot_gb:.1f} GB)", f"Formats {dev} directly without shrinking other partitions. Best if you already created a partition for VIOLET-ARCH."))
+        if fstype in ("ext4", "ext3", "ext2", "ntfs") and tot_gb >= 22:
+            for v_pct, e_pct, tag in [(50, 50, "Balanced 50% / 50% Split"), (30, 70, "30% VIOLET / 70% Existing OS"), (70, 30, "70% VIOLET / 30% Existing OS")]:
+                v_gb, e_gb = tot_gb * v_pct / 100.0, tot_gb * e_pct / 100.0
+                if v_gb >= 10.0 and e_gb >= (used_gb + 4.0):
+                    self.split_choices.append((v_pct, f"Auto-Split {v_pct}% VIOLET ({v_gb:.1f} GB) / {e_pct}% Existing ({e_gb:.1f} GB)", f"{tag}: Safely shrinks {dev} to {e_gb:.1f} GB (keeping all existing files intact) and creates a {v_gb:.1f} GB VIOLET-ARCH partition."))
+        for _, label, _ in self.split_choices: self.split_combo.append_text(label)
+        self.split_combo.set_active(0)
+
+    def update_split_desc(self):
+        idx = self.split_combo.get_active()
+        if 0 <= idx < len(getattr(self, "split_choices", [])):
+            self.split_desc.set_markup(f"<span size='small' foreground='#c4b5fd'>{self.split_choices[idx][2]}</span>")
 
     def run_install(self, _):
         erase_mode = self.rb_erase.get_active()
         target_txt = self.disk_combo.get_active_text() if erase_mode else self.part_combo.get_active_text()
         if not target_txt: return
         target = target_txt.split()[0]
+        idx = self.split_combo.get_active()
+        split_pct = self.split_choices[idx][0] if (not erase_mode and 0 <= idx < len(getattr(self, "split_choices", []))) else 0
         part = target
-        user = self.user_entry.get_text().strip() or "violet"
+        dual_disk = __import__("re").sub(r"p?\d+$", "", part)
+        raw_u = "".join(c for c in self.user_entry.get_text().strip().lower() if c.isalnum() or c in "_-") or "violet"
+        user = ("u" + raw_u) if raw_u[0].isdigit() else raw_u
         pw = self.pass_entry.get_text().strip() or "violet"
         host = self.host_entry.get_text().strip() or "violet-pc"
         tz = self.tz_entry.get_text().strip() or "UTC"
@@ -130,53 +185,102 @@ class VioletInstaller(Gtk.Window):
 
         script = f"""#!/bin/bash
 set -e
+trap 'echo "INSTALL ERROR AT LINE $LINENO"; read -p "Press Enter to close..."' ERR
+sudo umount -R /mnt 2>/dev/null || true
 if [ "{erase_mode}" = "True" ]; then
   echo "Wiping and auto-partitioning {target} for VIOLET-ARCH..."
   sudo wipefs -af {target}
   if [ -d /sys/firmware/efi ]; then
     sudo parted -s {target} mklabel gpt mkpart ESP fat32 1MiB 513MiB set 1 esp on mkpart primary ext4 513MiB 100%
+    sudo partprobe {target} 2>/dev/null || true; sudo udevadm settle 2>/dev/null || sleep 1
     P1=$(lsblk -lnpo NAME {target} | sed -n 2p); P2=$(lsblk -lnpo NAME {target} | sed -n 3p)
     sudo mkfs.fat -F32 "$P1" && sudo mkfs.ext4 -F "$P2"
     sudo mount "$P2" /mnt && sudo mkdir -p /mnt/boot/efi && sudo mount "$P1" /mnt/boot/efi
   else
-    sudo parted -s {target} mklabel msdos mkpart primary ext4 1MiB 100%
+    sudo parted -s {target} mklabel msdos mkpart primary ext4 1MiB 100% set 1 boot on
+    sudo partprobe {target} 2>/dev/null || true; sudo udevadm settle 2>/dev/null || sleep 1
     P1=$(lsblk -lnpo NAME {target} | sed -n 2p)
     sudo mkfs.ext4 -F "$P1" && sudo mount "$P1" /mnt
   fi
 else
-  echo "Formatting {part} as ext4..."
-  sudo mkfs.ext4 -F {part}
-  sudo mount {part} /mnt
+  TARGET_PART="{part}"
+  if [ "{split_pct}" -gt 0 ]; then
+    DISK=$(echo "$TARGET_PART" | sed -E "s/p?[0-9]+$//")
+    PNUM=$(echo "$TARGET_PART" | grep -oE "[0-9]+$")
+    FST=$(lsblk -no FSTYPE "{part}")
+    START_MB=$(sudo parted -ms "$DISK" unit MiB print | awk -F: -v n="$PNUM" '$1==n{{gsub("MiB","",$2); print int($2)}}')
+    END_MB=$(sudo parted -ms "$DISK" unit MiB print | awk -F: -v n="$PNUM" '$1==n{{gsub("MiB","",$3); print int($3)}}')
+    SIZE_MB=$((END_MB - START_MB))
+    KEEP_MB=$((SIZE_MB * (100 - {split_pct}) / 100))
+    SPLIT_MB=$((START_MB + KEEP_MB))
+    echo "Shrinking {part} ($FST) to ${{KEEP_MB}}MiB and creating VIOLET-ARCH partition..."
+    if [ "$FST" = "ntfs" ]; then
+      echo y | sudo ntfsresize -f -s "${{KEEP_MB}}M" "{part}"
+    else
+      sudo e2fsck -fy "{part}" || true
+      sudo resize2fs "{part}" "${{KEEP_MB}}M"
+    fi
+    printf "Yes\n" | sudo parted ---pretend-input-tty "$DISK" resizepart "$PNUM" "${{SPLIT_MB}}MiB"
+    sudo parted -s "$DISK" mkpart primary ext4 "${{SPLIT_MB}}MiB" "$((END_MB - 1))MiB"
+    sudo partprobe "$DISK" 2>/dev/null || true; sudo udevadm settle 2>/dev/null || sleep 1
+    TARGET_PART=$(lsblk -lnpo NAME "$DISK" | tail -n1)
+  fi
+  echo "Formatting $TARGET_PART as ext4..."
+  sudo mkfs.ext4 -F "$TARGET_PART"
+  sudo mount "$TARGET_PART" /mnt
+  if [ -d /sys/firmware/efi ]; then
+    ESP=$(lsblk -lnpo NAME,PARTTYPE | grep -i "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" | awk '{{print $1}}' | head -n1)
+    [ -n "$ESP" ] && sudo mkdir -p /mnt/boot/efi && sudo mount "$ESP" /mnt/boot/efi
+  fi
 fi
 echo "Installing VIOLET-ARCH base system (this takes a few minutes)..."
-sudo pacstrap -K /mnt base linux linux-firmware networkmanager network-manager-applet xorg-server xorg-xinit xf86-video-intel xf86-video-amdgpu xf86-input-libinput lightdm lightdm-gtk-greeter openbox tint2 rofi picom feh pcmanfm gvfs lxterminal pipewire pipewire-pulse wireplumber pavucontrol mesa vulkan-intel vulkan-radeon gamemode python python-gobject python-cairo gtk3 dosfstools parted papirus-icon-theme plymouth grub efibootmgr os-prober sudo htop nano
-sudo genfstab -U /mnt >> /mnt/etc/fstab
-sudo cp -r /etc/skel/. /mnt/home/{user}/
-sudo cp -r /usr/share/themes/Obsidian-Violet /mnt/usr/share/themes/ && sudo mkdir -p /mnt/usr/share/pixmaps /mnt/etc/xdg /mnt/etc/gtk-3.0 && sudo cp -r /usr/share/pixmaps/violet /mnt/usr/share/pixmaps/ && sudo cp -r /usr/share/icons/Violet-Minimal /mnt/usr/share/icons/ && sudo cp /usr/share/applications/violet-* /mnt/usr/share/applications/ && sudo cp /etc/xdg/picom.conf /mnt/etc/xdg/ && sudo cp -r /etc/gtk-3.0/. /mnt/etc/gtk-3.0/ && sudo cp -r /etc/lightdm/. /mnt/etc/lightdm/
-sudo cp /usr/local/bin/violet-* /mnt/usr/local/bin/ && cp -r /usr/share/xsessions /mnt/usr/share/ && cp -r /usr/share/plymouth/themes/violet-minimal /mnt/usr/share/plymouth/themes/ && mkdir -p /mnt/etc/plymouth && cp /etc/plymouth/plymouthd.conf /mnt/etc/plymouth/
-sudo arch-chroot /mnt bash -c '
+sudo pacstrap -K /mnt base linux linux-firmware networkmanager network-manager-applet xorg-server xorg-xinit xf86-video-intel xf86-video-amdgpu xf86-input-libinput lightdm lightdm-gtk-greeter openbox tint2 rofi picom feh pcmanfm xfdesktop gvfs lxterminal pipewire pipewire-pulse wireplumber pavucontrol mesa vulkan-intel vulkan-radeon gamemode python python-gobject python-cairo gtk3 dosfstools parted papirus-icon-theme plymouth syslinux efibootmgr os-prober sudo htop nano
+sudo genfstab -U /mnt | sudo tee -a /mnt/etc/fstab >/dev/null
+sudo mkdir -p /mnt/home/{user} && sudo cp -r /etc/skel/. /mnt/home/{user}/
+sudo cp -r /usr/share/themes/Obsidian-Violet /mnt/usr/share/themes/ && sudo mkdir -p /mnt/usr/share/pixmaps /mnt/etc/xdg /mnt/etc/gtk-3.0 && sudo cp -r /usr/share/pixmaps/violet /mnt/usr/share/pixmaps/ && sudo cp -r /usr/share/icons/Violet-Minimal /usr/share/icons/Violet-Cursor /usr/share/icons/default /mnt/usr/share/icons/ && sudo cp /usr/share/applications/violet-* /mnt/usr/share/applications/ && sudo cp /etc/xdg/picom.conf /mnt/etc/xdg/ && sudo mkdir -p /mnt/etc/X11/xorg.conf.d && sudo cp -r /etc/X11/xorg.conf.d/. /mnt/etc/X11/xorg.conf.d/ && sudo cp -r /etc/gtk-3.0/. /mnt/etc/gtk-3.0/ && sudo cp -r /etc/lightdm/. /mnt/etc/lightdm/
+sudo cp /usr/local/bin/violet-* /mnt/usr/local/bin/ && sudo cp -r /usr/share/xsessions /usr/share/xgreeters /mnt/usr/share/ && sudo cp -r /usr/share/plymouth/themes/violet-minimal /mnt/usr/share/plymouth/themes/ && sudo mkdir -p /mnt/etc/plymouth && sudo cp /etc/plymouth/plymouthd.conf /mnt/etc/plymouth/
+OTHER_OS=$(sudo os-prober 2>/dev/null | head -n1 || true)
+sudo mkdir -p /mnt/run/udev && sudo mount --bind /run/udev /mnt/run/udev
+sudo arch-chroot /mnt env OTHER="$OTHER_OS" bash -e -c '
 ln -sf /usr/share/zoneinfo/{tz} /etc/localtime
 hwclock --systohc
 echo "en_US.UTF-8 UTF-8" >> /etc/locale.gen && locale-gen
 echo "LANG=en_US.UTF-8" > /etc/locale.conf
-echo "KEYMAP={kb}" > /etc/vconsole.conf
+printf "KEYMAP={kb}\nFONT=default8x16\n" > /etc/vconsole.conf
 echo "{host}" > /etc/hostname
-useradd -m -G wheel -s /bin/bash {user}
+groupadd -f autologin && useradd --badname -m -G wheel,autologin -s /bin/bash {user}
 echo "{user}:{pw}" | chpasswd
 echo "root:{pw}" | chpasswd
 chown -R {user}:{user} /home/{user}
 echo "%wheel ALL=(ALL:ALL) ALL" > /etc/sudoers.d/wheel
 mkdir -p /etc/lightdm
-printf "[Seat:*]\\nautologin-user={user}\\nautologin-session=violet\nuser-session=violet\\nsession-wrapper=/bin/sh\\ngreeter-session=lightdm-gtk-greeter\\n" > /etc/lightdm/lightdm.conf
+printf "[Seat:*]\\nautologin-user={user}\\nautologin-session=violet\nuser-session=violet\\nsession-wrapper=/bin/sh\\ngreeter-session=violet-greeter\\n" > /etc/lightdm/lightdm.conf
 systemctl enable lightdm NetworkManager
-echo "GRUB_DISABLE_OS_PROBER=false" >> /etc/default/grub\nsed -i "s/GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT=\"quiet splash loglevel=3\"/" /etc/default/grub\nsed -i "s/HOOKS=(base udev/HOOKS=(base udev plymouth/" /etc/mkinitcpio.conf && mkinitcpio -P
+sed -i "s/^MODULES=()/MODULES=(virtio_gpu i915 amdgpu radeon)/;s/HOOKS=(base udev/HOOKS=(base udev plymouth/" /etc/mkinitcpio.conf && mkinitcpio -P
+RUUID=$(findmnt -no UUID /)
 if [ -d /sys/firmware/efi ]; then
-  grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=VIOLET-ARCH || grub-install --target=x86_64-efi --efi-directory=/boot --bootloader-id=VIOLET-ARCH
+  bootctl --esp-path=/boot/efi install
+  TMO=0; [ -n "$OTHER" ] && TMO=3
+  printf "default violet.conf\ntimeout %s\nconsole-mode max\n" "$TMO" > /boot/efi/loader/loader.conf
+  mkdir -p /boot/efi/loader/entries
+  printf "title VIOLET-ARCH\nlinux /vmlinuz-linux\ninitrd /initramfs-linux.img\noptions root=UUID=%s rw quiet splash loglevel=0 rd.udev.log_level=0 vt.global_cursor_default=0\n" "$RUUID" > /boot/efi/loader/entries/violet.conf
 else
-  grub-install --target=i386-pc $(lsblk -no PKNAME {part} | head -n1 | sed "s|^|/dev/|")
+  DISK="{dual_disk}"
+  mkdir -p /boot/syslinux && cp /usr/lib/syslinux/bios/*.c32 /boot/syslinux/
+  PNUM=$(findmnt -no SOURCE / | grep -oE "[0-9]+$" || echo 1); parted -s "$DISK" set "$PNUM" boot on 2>/dev/null || true; dd bs=440 count=1 conv=notrunc if=/usr/lib/syslinux/bios/mbr.bin of="$DISK"
+  extlinux --install /boot/syslinux
+  if [ -n "$OTHER" ]; then
+    ONAME=$(echo "$OTHER" | cut -d: -f2)
+    ODEV=$(echo "$OTHER" | cut -d: -f1)
+    PNUM=$(echo "$ODEV" | grep -oE '[0-9]+$' || echo 1)
+    printf "UI vesamenu.c32\nMENU RESOLUTION 1024 768\nPROMPT 0\nTIMEOUT 50\nDEFAULT violet\nMENU TITLE VIOLET-ARCH  |  SELECT OPERATING SYSTEM\nMENU COLOR screen 37;40 #00000000 #ff12101a none\nMENU COLOR border 35;40 #ff7c5dfa #ff12101a none\nMENU COLOR title 1;35;40 #ffc4b5fd #ff12101a none\nMENU COLOR sel 37;45 #ffffffff #ff7c5dfa none\nMENU COLOR unsel 37;40 #ffede9fe #ff12101a none\nMENU COLOR timeout 35;40 #ffa78bfa #ff12101a none\nLABEL violet\n  MENU LABEL  VIOLET-ARCH (Primary OS)\n  LINUX ../vmlinuz-linux\n  INITRD ../initramfs-linux.img\n  APPEND root=UUID=%s rw quiet splash loglevel=0 rd.udev.log_level=0 vt.global_cursor_default=0\nLABEL other\n  MENU LABEL  %s (%s)\n  COM32 chain.c32\n  APPEND hd0 %s\n" "$RUUID" "$ONAME" "$ODEV" "$PNUM" | tee /boot/syslinux/syslinux.cfg /boot/syslinux/extlinux.conf >/dev/null
+  else
+    printf "DEFAULT violet\nTIMEOUT 1\nLABEL violet\n  LINUX ../vmlinuz-linux\n  INITRD ../initramfs-linux.img\n  APPEND root=UUID=%s rw quiet splash loglevel=0 rd.udev.log_level=0 vt.global_cursor_default=0\n" "$RUUID" | tee /boot/syslinux/syslinux.cfg /boot/syslinux/extlinux.conf >/dev/null
+  fi
 fi
-grub-mkconfig -o /boot/grub/grub.cfg
 '
+sudo umount -l /mnt/run/udev 2>/dev/null || true
+sudo umount -R /mnt 2>/dev/null || true
 echo "============================================"
 echo " VIOLET-ARCH INSTALLED SUCCESSFULLY!        "
 echo " You can reboot now and remove your USB.    "
@@ -185,7 +289,7 @@ read -p "Press Enter to close..."
 """
         open("/tmp/do-install.sh", "w").write(script)
         os.chmod("/tmp/do-install.sh", 0o755)
-        subprocess.Popen(["lxterminal", "-e", "bash /tmp/do-install.sh"])
+        os.path.exists("/tmp/.violet-done") and os.remove("/tmp/.violet-done"); self.stack.set_visible_child_name("step4"); subprocess.Popen(["lxterminal", "-e", "bash -c 'bash /tmp/do-install.sh && touch /tmp/.violet-done'"]); from gi.repository import GLib; GLib.timeout_add_seconds(1, lambda: (p4.get_children()[0].set_markup("<span size='x-large' weight='bold' foreground='#c084fc'>Step 4 of 4: Installation Complete ✓</span>"), self.rbt_btn.set_sensitive(True), self.done_lbl.set_markup("<span size='large' weight='bold' foreground='#c4b5fd'>Your installation is done! Click Reboot Computer Now, and unplug your USB drive once the screen goes black.</span>"), False)[3] if os.path.exists("/tmp/.violet-done") else True)
 
 win = VioletInstaller()
 win.connect("destroy", Gtk.main_quit)

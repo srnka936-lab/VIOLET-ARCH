@@ -1,44 +1,77 @@
 #!/usr/bin/env python3
-import os, time, shutil, subprocess, gi
+import os, glob, time, shutil, subprocess, gi
 os.environ["GTK_THEME"] = "Adwaita:dark"
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GLib
 
 CSS = b"*{border-radius:0px;box-shadow:none} window{background:rgba(18,16,26,0.82);border:1px solid #4c3a75;color:#ede9fe} progressbar trough{background:#1e1830;border:1px solid #362a54;min-height:8px} progressbar progress{background:#7c5dfa;min-height:8px}"
 
+def read_temp(keys, fallback_tz=False):
+    for hw in glob.glob("/sys/class/hwmon/hwmon*"):
+        nm = open(f"{hw}/name").read().strip().lower() if os.path.exists(f"{hw}/name") else ""
+        if any(k in nm for k in keys):
+            for tf in sorted(glob.glob(f"{hw}/temp*_input")):
+                try:
+                    v = int(open(tf).read().strip()) // 1000
+                    if 15 <= v <= 115: return v
+                except Exception: pass
+    if fallback_tz:
+        for tz in sorted(glob.glob("/sys/class/thermal/thermal_zone*/temp")):
+            try:
+                v = int(open(tz).read().strip()) // 1000
+                if 15 <= v <= 115: return v
+            except Exception: pass
+    return None
+
 def read_cpu():
     def snap():
         v = [int(x) for x in open("/proc/stat").readline().split()[1:]]
         return v[3] + (v[4] if len(v) > 4 else 0), sum(v)
     i1, t1 = snap(); time.sleep(0.15); i2, t2 = snap()
-    return max(0.0, min(100.0, 100.0 * (1.0 - (i2 - i1) / max(1, t2 - t1))))
+    return max(0.0, min(100.0, 100.0 * (1.0 - (i2 - i1) / max(1, t2 - t1)))), read_temp(("coretemp", "k10temp", "zenpower", "cpu", "acpitz"), True)
+
+def read_gpu():
+    if shutil.which("nvidia-smi"):
+        try:
+            u, t = [int(x.strip()) for x in subprocess.check_output(["nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu", "--format=csv,noheader,nounits"], timeout=1).decode().splitlines()[0].split(",")]
+            return float(u), t
+        except Exception: pass
+    pct = 0.0
+    for bf in sorted(glob.glob("/sys/class/drm/card*/device/gpu_busy_percent")):
+        try: pct = float(open(bf).read().strip()); break
+        except Exception: pass
+    return pct, read_temp(("amdgpu", "radeon", "nouveau", "i915", "xe"))
+    return pct, read_temp(("amdgpu", "radeon", "nouveau", "i915", "xe"))
 
 class DeskWidget(Gtk.Window):
     def __init__(self):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
         self.set_decorated(False); self.set_skip_taskbar_hint(True); self.set_skip_pager_hint(True)
-        self.set_type_hint(Gdk.WindowTypeHint.DOCK); self.set_keep_below(True); self.set_default_size(215, 132)
+        self.set_type_hint(Gdk.WindowTypeHint.DOCK); self.set_keep_below(True); self.set_default_size(225, 168)
         p = Gtk.CssProvider(); p.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         eb = Gtk.EventBox(); eb.connect("button-press-event", lambda *_: subprocess.Popen(["violet-tasks"]))
         b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6); b.set_border_width(10); eb.add(b); self.add(eb)
         hdr = Gtk.Label(xalign=0); hdr.set_markup("<span size='small' weight='bold' foreground='#c4b5fd'>SYSTEM MONITOR</span>")
         b.pack_start(hdr, False, False, 0)
-        self.cl, self.cb = self.row(b); self.rl, self.rb = self.row(b); self.dl, self.db = self.row(b)
+        self.cl, self.cb = self.row(b); self.gl, self.gb = self.row(b); self.rl, self.rb = self.row(b); self.dl, self.db = self.row(b)
         self.update(); GLib.timeout_add_seconds(2, self.update)
         g = Gdk.Display.get_default().get_primary_monitor().get_geometry()
-        self.move(g.width - 231, 16)
+        self.move(g.width - 241, 16)
 
     def row(self, b):
         l = Gtk.Label(xalign=0); pb = Gtk.ProgressBar()
         b.pack_start(l, False, False, 0); b.pack_start(pb, False, False, 0); return l, pb
 
     def update(self):
-        cpu = read_cpu()
+        cpu, ct = read_cpu(); gpu, gt = read_gpu()
         mi = dict(l.split(":", 1) for l in open("/proc/meminfo").read().splitlines() if ":" in l)
         mt, ma = int(mi["MemTotal"].split()[0]) / 1048576, int(mi["MemAvailable"].split()[0]) / 1048576
         mu = mt - ma; du = shutil.disk_usage("/")
-        self.cb.set_fraction(cpu / 100.0); self.cl.set_markup(f"<span size='small'>CPU   <b>{cpu:.1f}%</b></span>")
+        cts = f" • {ct}°C" if ct is not None else ""
+        gts = f" • {gt}°C" if gt is not None else ""
+        self.cb.set_fraction(cpu / 100.0); self.cl.set_markup(f"<span size='small'>CPU   <b>{cpu:.1f}%{cts}</b></span>")
+        self.gb.set_fraction(gpu / 100.0); self.gl.set_markup(f"<span size='small'>GPU   <b>{gpu:.0f}%{gts}</b></span>")
         self.rb.set_fraction(mu / max(0.1, mt)); self.rl.set_markup(f"<span size='small'>RAM   <b>{mu:.1f}/{mt:.1f} GB</b></span>")
         self.db.set_fraction(du.used / max(1, du.total)); self.dl.set_markup(f"<span size='small'>DISK  <b>{du.used//1073741824}/{du.total//1073741824} GB</b></span>")
         return True

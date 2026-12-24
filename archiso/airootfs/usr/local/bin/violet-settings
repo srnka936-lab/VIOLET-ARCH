@@ -72,8 +72,11 @@ class VioletSettings(Gtk.Window):
         sidebar.set_stack(stack)
         sidebar.set_size_request(205, -1)
 
+        scroll = Gtk.ScrolledWindow(overlay_scrolling=False)
+        scroll.set_policy(Gtk.PolicyType.ALWAYS, Gtk.PolicyType.ALWAYS)
+        scroll.add(stack)
         hbox.pack_start(sidebar, False, False, 0)
-        hbox.pack_start(stack, True, True, 0)
+        hbox.pack_start(scroll, True, True, 0)
 
         # 1. Universal Gaming & Stability Tweaks
         p_gam = self.make_page(f"Universal Gaming Tweaks ({self.cpu_vendor} Auto-Tuned)")
@@ -100,7 +103,7 @@ class VioletSettings(Gtk.Window):
         uv_box = Gtk.Box(spacing=8)
         uv_box.pack_start(uv_test, False, False, 0)
         uv_box.pack_start(uv_sw, False, False, 0)
-        p_gam.pack_start(self.make_widget_row("Universal CPU Undervolt (Intel/AMD Safe -35mV / -10 CO)", "Lowers CPU heat & prevents throttling on Intel & AMD systems", uv_box), False, False, 3)
+        p_gam.pack_start(self.make_widget_row("Universal CPU & GPU Safe Undervolt (Intel / AMD / NVIDIA)", "Safely lowers voltage & heat across Intel/AMD CPUs, iGPUs, and AMD/NVIDIA GPUs in one click", uv_box), False, False, 3)
 
         p_gam.pack_start(self.make_switch_row("VSync OFF (Immediate Present)", "Forces vblank_mode=0 & Vulkan immediate mode across all GPUs", "vsync_off", self.toggle_vsync), False, False, 3)
         p_gam.pack_start(self.make_switch_row("Triple Buffering OFF", "Disables compositor buffering & unredirects fullscreen games", "no_triple_buf", self.toggle_triple_buf), False, False, 3)
@@ -125,14 +128,60 @@ class VioletSettings(Gtk.Window):
         p_dis = self.make_page("Display & Desktop Appearance")
         p_dis.pack_start(self.make_switch_row("Bottom Taskbar Position", "ON = Bottom bar (Mint/Windows style) • OFF = Top bar", "bottom_bar", self.toggle_bar_pos, default=True), False, False, 5)
         p_dis.pack_start(self.make_switch_row("Desktop Compositor (Picom)", "Smooth shadows & transparency (Turn OFF for max FPS)", "picom", self.toggle_picom, default=True), False, False, 5)
+        wall_combo = Gtk.ComboBoxText()
+        walls = [
+            ("01 • Violet Abyss (Default)", "wallpaper.png"),
+            ("02 • Obsidian Grid", "02-obsidian-grid.png"),
+            ("03 • Violet Horizon", "03-violet-horizon.png"),
+            ("04 • Midnight Prism", "04-midnight-prism.png"),
+            ("05 • Deep Nebula", "05-deep-nebula.png"),
+            ("06 • Cyber Lines", "06-cyber-lines.png"),
+            ("07 • Amethyst Glow", "07-amethyst-glow.png"),
+            ("08 • Void Minimal", "08-void-minimal.png"),
+            ("09 • Royal Gradient", "09-royal-gradient.png"),
+            ("10 • Ultraviolet Core", "10-ultraviolet-core.png"),
+            ("11 • Velvet Dusk", "11-velvet-dusk.png"),
+            ("12 • Eclipse Ring", "12-eclipse-ring.png"),
+        ]
+        for lbl, _ in walls: wall_combo.append_text(lbl)
+        wall_combo.set_active(0)
+        def apply_preset(c):
+            subprocess.Popen(["violet-set-wallpaper", f"/usr/share/pixmaps/violet/{walls[c.get_active()][1]}"])
+        wall_combo.connect("changed", apply_preset)
+        p_dis.pack_start(self.make_widget_row("Default Purple Wallpapers (12 Presets)", "Switch between 12 built-in minimalist dark-purple backgrounds", wall_combo), False, False, 5)
         p_dis.pack_start(self.make_btn_row("Choose Custom Wallpaper", "Pick any PNG or JPG image for your desktop background", self.pick_wallpaper, is_func=True), False, False, 5)
+        sys_btn = Gtk.MenuButton(label="Configure Icons  ▾")
+        sys_pop = Gtk.Popover()
+        sys_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        sys_box.set_border_width(12)
+        for label, prop, default_on in [
+            ("Home Folder", "/desktop-icons/file-icons/show-home", True),
+            ("Trash Bin", "/desktop-icons/file-icons/show-trash", True),
+            ("Filesystem (Root Drive)", "/desktop-icons/file-icons/show-filesystem", False),
+            ("Removable / Floppy Drives", "/desktop-icons/file-icons/show-removable", False),
+        ]:
+            cb = Gtk.CheckButton(label=label)
+            try:
+                cur = subprocess.check_output(["xfconf-query", "-c", "xfce4-desktop", "-p", prop], stderr=subprocess.DEVNULL).decode().strip().lower()
+                cb.set_active(cur == "true")
+            except Exception:
+                cb.set_active(default_on)
+            def on_tog(b, pr=prop):
+                val = "true" if b.get_active() else "false"
+                subprocess.Popen(f"xfconf-query -c xfce4-desktop -p {pr} --create -t bool -s {val} && xfdesktop --reload", shell=True)
+            cb.connect("toggled", on_tog)
+            sys_box.pack_start(cb, False, False, 0)
+        sys_box.show_all()
+        sys_pop.add(sys_box)
+        sys_btn.set_popover(sys_pop)
+        p_dis.pack_start(self.make_widget_row("Desktop System Icons", "Choose which system icons (Home, Trash, Filesystem, Removable) appear on your desktop", sys_btn), False, False, 5)
         p_dis.pack_start(self.make_btn_row("Customize Openbox Shortcuts", "Edit ~/.config/openbox/rc.xml", "lxterminal -e nano ~/.config/openbox/rc.xml"), False, False, 5)
 
         res_combo = Gtk.ComboBoxText()
         for r in ["1920x1080", "1600x900", "1366x768", "1280x720", "1024x768"]:
             res_combo.append_text(r)
         res_combo.set_active(0)
-        res_combo.connect("changed", lambda c: subprocess.Popen(f"xrandr -s {c.get_active_text()}", shell=True))
+        res_combo.connect("changed", lambda c: subprocess.Popen(f"OUT=$(xrandr | awk '/ connected/{{print $1; exit}}'); xrandr --output \"$OUT\" --mode {c.get_active_text()} 2>/dev/null || xrandr -s {c.get_active_text()}", shell=True))
         p_dis.pack_start(self.make_widget_row("Screen Resolution", "Change display resolution immediately", res_combo), False, False, 5)
 
         hz_combo = Gtk.ComboBoxText()
@@ -163,14 +212,18 @@ class VioletSettings(Gtk.Window):
         kb_btn.connect("clicked", lambda *_: subprocess.Popen(["violet-kb-picker"]))
         p_inp.pack_start(self.make_widget_row("Keyboard Layout", "Open scrollable list of 39 keyboard languages", kb_btn), False, False, 4)
         p_inp.pack_start(self.make_switch_row("Touchpad Tap-to-Click", "Enable tapping on laptop touchpads", "tap", self.toggle_tap, default=True), False, False, 5)
-        p_inp.pack_start(self.make_switch_row("Natural Scrolling", "Reverse scroll direction (touchscreen style)", "nat_scroll", self.toggle_nat_scroll), False, False, 5)
-        ms_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, -1.0, 1.0, 0.1); ms_scale.set_value(0.0); ms_scale.set_size_request(180, -1)
-        ms_scale.connect("value-changed", lambda w: subprocess.Popen(f"xinput list --name-only | grep -vi touchpad | xargs -I{{}} xinput set-prop '{{}}' 'libinput Accel Speed' {w.get_value():.1f} 2>/dev/null", shell=True))
-        p_inp.pack_start(self.make_widget_row("Mouse Sensitivity (Pointer Speed)", "Adjust external mouse speed (-1.0 slow to +1.0 fast)", ms_scale), False, False, 5)
+        p_inp.pack_start(self.make_switch_row("Natural Scrolling (Touchpad Only)", "Reverse scroll direction on laptop touchpads only", "nat_scroll", self.toggle_nat_scroll, default=True), False, False, 5)
+        ms_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, -1.0, 1.0, 0.1); ms_scale.set_value(0.0); ms_scale.set_size_request(165, -1)
+        ms_scale.connect("value-changed", lambda w: subprocess.Popen(f"xinput list --name-only | grep -viE 'touchpad|trackpad|synaptics|elan|alps' | xargs -I{{}} xinput set-prop '{{}}' 'libinput Accel Speed' {w.get_value():.1f} 2>/dev/null", shell=True))
+        ms_rst = Gtk.Button(label="Reset"); ms_rst.connect("clicked", lambda *_: ms_scale.set_value(0.0))
+        ms_box = Gtk.Box(spacing=8); ms_box.pack_start(ms_scale, False, False, 0); ms_box.pack_start(ms_rst, False, False, 0)
+        p_inp.pack_start(self.make_widget_row("Mouse Sensitivity (Pointer Speed)", "Adjust external mouse speed (-1.0 slow to +1.0 fast)", ms_box), False, False, 5)
 
-        tp_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, -1.0, 1.0, 0.1); tp_scale.set_value(0.2); tp_scale.set_size_request(180, -1)
-        tp_scale.connect("value-changed", lambda w: subprocess.Popen(f"xinput list --name-only | grep -i touchpad | xargs -I{{}} xinput set-prop '{{}}' 'libinput Accel Speed' {w.get_value():.1f} 2>/dev/null", shell=True))
-        p_inp.pack_start(self.make_widget_row("Touchpad Sensitivity (Cursor Speed)", "Adjust laptop touchpad pointer speed", tp_scale), False, False, 5)
+        tp_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, -1.0, 1.0, 0.1); tp_scale.set_value(0.2); tp_scale.set_size_request(165, -1)
+        tp_scale.connect("value-changed", lambda w: subprocess.Popen(f"xinput list --name-only | grep -iE 'touchpad|trackpad|synaptics|elan|alps' | xargs -I{{}} xinput set-prop '{{}}' 'libinput Accel Speed' {w.get_value():.1f} 2>/dev/null", shell=True))
+        tp_rst = Gtk.Button(label="Reset"); tp_rst.connect("clicked", lambda *_: tp_scale.set_value(0.2))
+        tp_box = Gtk.Box(spacing=8); tp_box.pack_start(tp_scale, False, False, 0); tp_box.pack_start(tp_rst, False, False, 0)
+        p_inp.pack_start(self.make_widget_row("Touchpad Sensitivity (Cursor Speed)", "Adjust laptop touchpad pointer speed", tp_box), False, False, 5)
 
         p_inp.pack_start(self.make_switch_row("Touchpad Two-Finger Scrolling", "Scroll pages smoothly with two fingers", "tp_2f", lambda sw, _: subprocess.Popen(f"xinput list --name-only | grep -i touchpad | xargs -I{{}} xinput set-prop '{{}}' 'libinput Scroll Method Enabled' {1 if sw.get_active() else 0}, 0, 0 2>/dev/null", shell=True), default=True), False, False, 5)
         p_inp.pack_start(self.make_switch_row("Disable Touchpad While Typing", "Prevents accidental palm clicks while typing", "tp_dwt", lambda sw, _: subprocess.Popen(f"xinput list --name-only | grep -i touchpad | xargs -I{{}} xinput set-prop '{{}}' 'libinput Disable While Typing Enabled' {1 if sw.get_active() else 0} 2>/dev/null", shell=True), default=True), False, False, 5)
@@ -221,6 +274,16 @@ class VioletSettings(Gtk.Window):
         p_sys.pack_start(self.make_btn_row("Install VIOLET-ARCH to Disk", "Launch graphical dual-boot & system installer", "violet-installer"), False, False, 5)
         stack.add_titled(p_sys, "system", "Apps & Install")
 
+        # 8. About VIOLET-ARCH
+        p_abt = self.make_page("About VIOLET-ARCH")
+        kver = subprocess.getoutput("uname -r")
+        uhost = f"{os.environ.get('USER', 'violet')} @ {os.uname().nodename}"
+        for k, v in [("Operating System", "VIOLET-ARCH (Arch Linux Rolling • Minimalist Purple)"), ("Desktop Environment", "Openbox + Tint2 + Picom (0px Sharp UI)"), ("Linux Kernel", kver), ("Processor", self.cpu_vendor), ("Graphics", self.gpu_name), ("User & Hostname", uhost)]:
+            lbl = Gtk.Label(xalign=0); lbl.set_markup(f"<b>{k}:</b>  <span foreground='#c4b5fd'>{__import__('html').escape(v)}</span>")
+            p_abt.pack_start(lbl, False, False, 3)
+        p_abt.pack_start(self.make_btn_row("Boot & Dual-Boot Switcher", "Manage boot order or reboot into another installed OS", "violet-boot"), False, False, 8)
+        stack.add_titled(p_abt, "about", "About")
+
     def make_page(self, title):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         box.set_border_width(18)
@@ -233,7 +296,7 @@ class VioletSettings(Gtk.Window):
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         t = Gtk.Label(xalign=0); t.set_markup(f"<b>{__import__('html').escape(title)}</b>")
-        d = Gtk.Label(xalign=0); d.set_markup(f"<span size='small' foreground='#a78bfa'>{__import__('html').escape(desc)}</span>")
+        d = Gtk.Label(xalign=0); d.set_line_wrap(True); d.set_markup(f"<span size='small' foreground='#a78bfa'>{__import__('html').escape(desc)}</span>")
         vbox.pack_start(t, False, False, 0); vbox.pack_start(d, False, False, 0)
         widget.set_valign(Gtk.Align.CENTER)
         row.pack_start(vbox, True, True, 0); row.pack_start(widget, False, False, 0)
@@ -294,10 +357,15 @@ class VioletSettings(Gtk.Window):
             subprocess.Popen("echo 1 | sudo tee /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null; echo 0 | sudo tee /sys/devices/system/cpu/cpufreq/boost 2>/dev/null; true", shell=True)
 
     def toggle_undervolt(self, sw, _):
-        if sw.get_active():
-            subprocess.Popen("printf 'undervolt 0 \"CPU\" -35\nundervolt 1 \"GPU\" -25\nundervolt 2 \"CPU Cache\" -35\n' | sudo tee /etc/intel-undervolt.conf >/dev/null && sudo intel-undervolt apply 2>/dev/null; sudo ryzenadj --coall=-10 2>/dev/null || true", shell=True)
-        else:
-            subprocess.Popen("printf 'undervolt 0 \"CPU\" 0\nundervolt 1 \"GPU\" 0\nundervolt 2 \"CPU Cache\" 0\n' | sudo tee /etc/intel-undervolt.conf >/dev/null && sudo intel-undervolt apply 2>/dev/null; sudo ryzenadj --set-coall=0 2>/dev/null || true", shell=True)
+        on = sw.get_active()
+        v_cpu, v_gpu, ryz, od_cmd, nv_mul = ("-35", "-25", "--coall=-10", "vo -25", "0.85") if on else ("0", "0", "--set-coall=0", "r", "1.00")
+        cmd = (
+            f"printf 'undervolt 0 \"CPU\" {v_cpu}\nundervolt 1 \"GPU\" {v_gpu}\nundervolt 2 \"CPU Cache\" {v_cpu}\n' | sudo tee /etc/intel-undervolt.conf >/dev/null && sudo intel-undervolt apply 2>/dev/null || true; "
+            f"sudo ryzenadj {ryz} 2>/dev/null || true; "
+            f"for od in /sys/class/drm/card*/device/pp_od_clk_voltage; do [ -w \"$od\" ] && printf '{od_cmd}\nc\n' | sudo tee \"$od\" >/dev/null 2>&1 || true; done; "
+            f"if command -v nvidia-smi >/dev/null 2>&1; then DEF=$(nvidia-smi -q -d POWER | awk '/Default Power Limit/{{print int($5*{nv_mul}); exit}}'); [ -n \"$DEF\" ] && sudo nvidia-smi -pm 1 >/dev/null 2>&1 && sudo nvidia-smi -pl \"$DEF\" >/dev/null 2>&1 || true; fi"
+        )
+        subprocess.Popen(cmd, shell=True)
 
     def toggle_vsync(self, sw, _):
         if sw.get_active():
@@ -406,7 +474,7 @@ class VioletSettings(Gtk.Window):
 
     def toggle_nat_scroll(self, sw, _):
         val = "1" if sw.get_active() else "0"
-        subprocess.Popen(f"xinput list --name-only | grep -i touchpad | xargs -I{{}} xinput set-prop '{{}}' 'libinput Natural Scrolling Enabled' {val}", shell=True)
+        subprocess.Popen(f'for id in $(xinput list --id-only); do name=$(xinput list --name-only $id); props=$(xinput list-props $id); if echo "$props" | grep -q "libinput Tapping Enabled (" || echo "$name" | grep -qiE "touchpad|trackpad|synaptics|elan|alps"; then xinput set-prop $id "libinput Natural Scrolling Enabled" {val}; fi; done', shell=True)
 
 win = VioletSettings()
 win.connect("destroy", Gtk.main_quit)

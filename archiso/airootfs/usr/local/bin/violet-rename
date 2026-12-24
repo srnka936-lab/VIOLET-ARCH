@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+import os, sys, json, shutil, gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk
+
+CFG = os.path.expanduser("~/.config/violet/app-names.json")
+CSS = b"*{border-radius:0px;box-shadow:none} window{background:#12101a;border:1px solid #7c5dfa;color:#ede9fe} entry{background:#1a1528;color:#ede9fe;border:1px solid #4c3a75;padding:7px} button{background:#1e1830;color:#ede9fe;border:1px solid #7c5dfa;padding:6px 14px;font-weight:bold} button:hover{background:#7c5dfa;color:#fff}"
+
+def load_map():
+    try: return json.load(open(CFG))
+    except Exception: return {}
+
+def save_map(d):
+    os.makedirs(os.path.dirname(CFG), exist_ok=True)
+    json.dump(d, open(CFG, "w"), indent=2)
+
+args = sys.argv[1:]
+if not args: sys.exit(0)
+is_app = (args[0] == "--app")
+target = args[1] if is_app else args[0]
+cur = args[2] if (is_app and len(args) > 2) else os.path.basename(target.rstrip("/"))
+if not is_app and target.endswith(".desktop") and os.path.exists(target):
+    for l in open(target, errors="ignore"):
+        if l.startswith("Name="): cur = l[5:].strip(); break
+
+win = Gtk.Window(title="Rename"); win.set_default_size(360, 125); win.set_position(Gtk.WindowPosition.CENTER)
+p = Gtk.CssProvider(); p.load_from_data(CSS)
+Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8); b.set_border_width(14); win.add(b)
+lbl = Gtk.Label(xalign=0); lbl.set_markup(f"<b>Rename {'Program' if is_app or target.endswith('.desktop') else 'Folder / Item'}:</b>")
+ent = Gtk.Entry(); ent.set_text(cur); ent.select_region(0, -1)
+b.pack_start(lbl, False, False, 0); b.pack_start(ent, False, False, 0)
+
+def apply(*_):
+    val = ent.get_text().strip()
+    if not val: return
+    if is_app:
+        m = load_map(); m[target] = val; save_map(m)
+    elif target.endswith(".desktop") and os.path.exists(target):
+        dst = target if os.access(target, os.W_OK) else os.path.expanduser(f"~/.local/share/applications/{os.path.basename(target)}")
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if dst != target: shutil.copyfile(target, dst)
+        lines = [f"Name={val}" if l.startswith("Name=") else l.rstrip("\n") for l in open(dst, errors="ignore")]
+        open(dst, "w").write("\n".join(lines) + "\n")
+    elif os.path.exists(target):
+        os.rename(target, os.path.join(os.path.dirname(target.rstrip("/")), val))
+    Gtk.main_quit()
+
+row = Gtk.Box(spacing=8)
+cbtn = Gtk.Button(label="Cancel"); cbtn.connect("clicked", lambda *_: Gtk.main_quit())
+obtn = Gtk.Button(label="Save Name"); obtn.connect("clicked", apply)
+ent.connect("activate", apply)
+row.pack_end(obtn, False, False, 0); row.pack_end(cbtn, False, False, 0); b.pack_end(row, False, False, 0)
+win.connect("destroy", Gtk.main_quit); win.show_all(); Gtk.main()
