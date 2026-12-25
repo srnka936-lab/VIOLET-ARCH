@@ -8,4 +8,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check Python syntax of all violet-* Python apps
-        run: python3 -m py_compile $(grep -l "python" archiso/airootfs/usr/local/bin/violet-*)
+        run: python3 -m py_compile $(grep -l "^#!/usr/bin/env python" archiso/airootfs/usr/local/bin/violet-*)
