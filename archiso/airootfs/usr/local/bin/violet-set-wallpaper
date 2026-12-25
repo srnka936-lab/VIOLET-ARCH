@@ -1,17 +1,6 @@
 #!/bin/sh
-WP="$1"
-[ -z "$WP" ] && WP="/usr/share/pixmaps/violet/wallpaper.png"
-xfconf-query -c xfce4-desktop -p /backdrop/single-workspace-mode --create -t bool -s true 2>/dev/null
-MON=$(xrandr | awk '/ connected/{print $1; exit}')
-for m in monitor0 "monitor$MON"; do
-  for base in "/backdrop/screen0/$m" "/backdrop/screen0/$m/workspace0"; do
-    xfconf-query -c xfce4-desktop -p "$base/image-path" --create -t string -s "$WP" 2>/dev/null
-    xfconf-query -c xfce4-desktop -p "$base/last-image" --create -t string -s "$WP" 2>/dev/null
-    xfconf-query -c xfce4-desktop -p "$base/image-show" --create -t bool -s true 2>/dev/null
-    xfconf-query -c xfce4-desktop -p "$base/image-style" --create -t int -s 5 2>/dev/null
-  done
+WP="${1:-/usr/share/pixmaps/violet/wallpaper.png}"
+feh --bg-fill "$WP" 2>/dev/null
+for p in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep "last-image$"); do
+  xfconf-query -c xfce4-desktop -p "$p" -s "$WP" 2>/dev/null
 done
-for prop in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -E 'last-image|image-path'); do
-  xfconf-query -c xfce4-desktop -p "$prop" -s "$WP" 2>/dev/null
-done
-xfdesktop --reload 2>/dev/null

@@ -181,7 +181,7 @@ class VioletSettings(Gtk.Window):
         for r in ["1920x1080", "1600x900", "1366x768", "1280x720", "1024x768"]:
             res_combo.append_text(r)
         res_combo.set_active(0)
-        res_combo.connect("changed", lambda c: subprocess.Popen(f"OUT=$(xrandr | awk '/ connected/{{print $1; exit}}'); xrandr --output \"$OUT\" --mode {c.get_active_text()} 2>/dev/null || xrandr -s {c.get_active_text()}", shell=True))
+        res_combo.connect("changed", lambda c: subprocess.Popen(f"OUT=$(xrandr | awk '/ connected/{{print $1; exit}}'); xrandr --output \"$OUT\" --mode {c.get_active_text()} 2>/dev/null || xrandr -s {c.get_active_text()}; mkdir -p ~/.config/violet && echo xrandr -s {c.get_active_text()} > ~/.config/violet/display.sh", shell=True))
         p_dis.pack_start(self.make_widget_row("Screen Resolution", "Change display resolution immediately", res_combo), False, False, 5)
 
         hz_combo = Gtk.ComboBoxText()
@@ -243,6 +243,14 @@ class VioletSettings(Gtk.Window):
 
         p_time.pack_start(self.make_switch_row("Automatic Network Time (NTP)", "Sync clock automatically with internet time servers", "ntp_sync", lambda sw, _: subprocess.Popen(f"sudo timedatectl set-ntp {'true' if sw.get_active() else 'false'}", shell=True), default=True), False, False, 5)
         p_time.pack_start(self.make_btn_row("Set Hardware Clock to Local Time", "Fixes Windows dual-boot time offset", "sudo timedatectl set-local-rtc 1 --adjust-system-clock"), False, False, 5)
+        pwr_c = Gtk.ComboBoxText()
+        for m in ["Balanced (Recommended)", "Performance (Max FPS)", "Quiet (Cool & Battery)"]: pwr_c.append_text(m)
+        pwr_c.set_active(0)
+        def set_pwr(c):
+            g = "performance" if "Perf" in c.get_active_text() else ("powersave" if "Quiet" in c.get_active_text() else "schedutil")
+            subprocess.Popen(f"echo {g} | sudo tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor >/dev/null 2>&1 || echo powersave | sudo tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor >/dev/null", shell=True)
+        pwr_c.connect("changed", set_pwr)
+        p_time.pack_start(self.make_widget_row("Power & Thermal Profile", "Switch CPU governor between Performance, Balanced & Quiet", pwr_c), False, False, 5)
         stack.add_titled(p_time, "time", "Power & Time")
 
         # 9. Update Manager

@@ -1,6 +1,5 @@
-/usr/lib/gvfs/gvfsd &
-/usr/lib/gvfs/gvfsd-trash &
-sleep 0.3
-xfdesktop &
-(sleep 1 && /usr/local/bin/violet-set-wallpaper /usr/share/pixmaps/violet/wallpaper.png) &
+/usr/lib/gvfsd &
+/usr/lib/gvfsd-trash &
+sleep 0.5
+(sleep 1.6 && /usr/local/bin/violet-set-wallpaper /usr/share/pixmaps/violet/wallpaper.png) &
 /usr/local/bin/violet-trust-apps &

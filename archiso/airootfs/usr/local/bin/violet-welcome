@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+import os, subprocess, gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk
+
+CSS = b"window { background: #12101a; color: #f3e8ff; } headerbar { background: #181424; color: #fff; border-bottom: 1px solid #7c5dfa; } button { background: #1e1a2e; color: #f3e8ff; border: 1px solid #8b5cf6; padding: 8px 14px; font-weight: bold; } button:hover { background: #7c5dfa; color: #fff; }"
+class VioletWelcome(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Welcome to VIOLET-ARCH"); self.set_default_size(520, 400); self.set_position(Gtk.WindowPosition.CENTER)
+        p = Gtk.CssProvider(); p.load_from_data(CSS); Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, 800)
+        b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12); b.set_border_width(22)
+        t = Gtk.Label(xalign=0); t.set_markup("<span size='x-large' weight='bold' foreground='#c084fc'>Welcome to VIOLET-ARCH</span>"); b.pack_start(t, False, False, 0)
+        rc = Gtk.ComboBoxText()
+        for r in ["1920x1080", "1600x900", "1366x768", "1280x720"]: rc.append_text(r)
+        rc.set_active(0); rc.connect("changed", lambda c: subprocess.Popen(f"xrandr -s {c.get_active_text()}; mkdir -p ~/.config/violet && echo xrandr -s {c.get_active_text()} > ~/.config/violet/display.sh", shell=True))
+        b.pack_start(Gtk.Label(label="1. Display Resolution:", xalign=0), False, False, 0); b.pack_start(rc, False, False, 0)
+        self.pkgs = {k: Gtk.CheckButton(label=l) for k, l in [("steam","Steam"),("lutris","Lutris"),("heroic-games-launcher-bin","Heroic (AUR)"),("discord","Discord")]}
+        b.pack_start(Gtk.Label(label="2. Optional Gaming & Chat Apps:", xalign=0), False, False, 0)
+        for cb in self.pkgs.values(): b.pack_start(cb, False, False, 0)
+        btn = Gtk.Button(label="Apply Setup & Run First System Update ✓"); btn.connect("clicked", self.finish); b.pack_end(btn, False, False, 6)
+        self.add(b); self.show_all()
+    def finish(self, _):
+        os.makedirs(os.path.expanduser("~/.config/violet"), exist_ok=True); open(os.path.expanduser("~/.config/violet/welcomed"), "w").write("1")
+        sel = [k for k, cb in self.pkgs.items() if cb.get_active() and k != "heroic-games-launcher-bin"]
+        cmd = "sudo pacman -Syu --noconfirm " + " ".join(sel) + "; read -p 'Setup Complete! Press Enter...'"
+        subprocess.Popen(["lxterminal", "-e", cmd]); Gtk.main_quit()
+
+VioletWelcome(); Gtk.main()

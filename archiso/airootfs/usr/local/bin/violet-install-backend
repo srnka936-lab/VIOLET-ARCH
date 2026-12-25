@@ -1,0 +1,98 @@
+#!/bin/bash
+set -euo pipefail
+exec > >(tee -a /tmp/violet-install.log) 2>&1
+trap 'echo "INSTALL ERROR AT LINE $LINENO (see /tmp/violet-install.log)"; read -p "Press Enter..."' ERR
+part_dev() { [[ "$1" =~ [0-9]$ ]] && echo "${1}p${2}" || echo "${1}${2}"; }
+umount -R /mnt 2>/dev/null || true
+if [ "$V_ERASE" = "True" ]; then
+  wipefs -af "$V_TARGET"
+  if [ -d /sys/firmware/efi ]; then
+    parted -s "$V_TARGET" mklabel gpt mkpart ESP fat32 1MiB 513MiB set 1 esp on mkpart primary ext4 513MiB 100%
+    partprobe "$V_TARGET" 2>/dev/null || true; udevadm settle 2>/dev/null || sleep 1
+    P1=$(part_dev "$V_TARGET" 1); P2=$(part_dev "$V_TARGET" 2)
+    mkfs.fat -F32 "$P1" && mkfs.ext4 -F -O ^metadata_csum_seed,^orphan_file "$P2"
+    mount "$P2" /mnt && mkdir -p /mnt/boot/efi && mount "$P1" /mnt/boot/efi
+  else
+    parted -s "$V_TARGET" mklabel msdos mkpart primary ext4 1MiB 100% set 1 boot on
+    partprobe "$V_TARGET" 2>/dev/null || true; udevadm settle 2>/dev/null || sleep 1
+    P1=$(part_dev "$V_TARGET" 1); mkfs.ext4 -F -O ^metadata_csum_seed,^orphan_file "$P1" && mount "$P1" /mnt
+  fi
+else
+  TARGET_PART="$V_TARGET"
+  DISK=$(echo "$TARGET_PART" | sed -E "s/p?[0-9]+$//")
+  if [ "$V_SPLIT" -gt 0 ]; then
+    PNUM=$(echo "$TARGET_PART" | grep -oE "[0-9]+$"); FST=$(lsblk -no FSTYPE "$TARGET_PART")
+    BEFORE=$(lsblk -lnpo NAME,TYPE "$DISK" | awk '$2=="part"{print $1}' | sort)
+    START_MB=$(parted -ms "$DISK" unit MiB print | awk -F: -v n="$PNUM" '$1==n{gsub("MiB","",$2); print int($2)}')
+    END_MB=$(parted -ms "$DISK" unit MiB print | awk -F: -v n="$PNUM" '$1==n{gsub("MiB","",$3); print int($3)}')
+    KEEP_MB=$(( (END_MB - START_MB) * (100 - V_SPLIT) / 100 )); SPLIT_MB=$((START_MB + KEEP_MB))
+    [ "$FST" = "ntfs" ] && echo y | ntfsresize -f -s "${KEEP_MB}M" "$TARGET_PART" || { e2fsck -fy "$TARGET_PART" || true; resize2fs "$TARGET_PART" "${KEEP_MB}M"; }
+    printf "Yes\n" | parted ---pretend-input-tty "$DISK" resizepart "$PNUM" "${SPLIT_MB}M"
+    parted -s "$DISK" mkpart primary ext4 "${SPLIT_MB}M" "$((END_MB - 1))MiB"
+    partprobe "$DISK" 2>/dev/null || true; udevadm settle 2>/dev/null || sleep 1
+    AFTER=$(lsblk -lnpo NAME,TYPE "$DISK" | awk '$2=="part"{print $1}' | sort)
+    NEW_P=$(comm -13 <(echo "$BEFORE") <(echo "$AFTER") | head -n1); [ -n "$NEW_P" ] && TARGET_PART="$NEW_P"
+  fi
+  mkfs.ext4 -F -O ^metadata_csum_seed,^orphan_file "$TARGET_PART" && mount "$TARGET_PART" /mnt
+  if [ -d /sys/firmware/efi ]; then
+    ESP=$(lsblk -lnpo NAME,PARTTYPE "$DISK" | grep -i "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" | awk '{print $1}' | head -n1 || true)
+    [ -z "$ESP" ] && ESP=$(lsblk -lnpo NAME,PARTTYPE | grep -i "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" | awk '{print $1}' | head -n1 || true)
+    [ -n "$ESP" ] && mkdir -p /mnt/boot/efi && mount "$ESP" /mnt/boot/efi
+  fi
+fi
+UCODE=""; grep -qi "GenuineIntel" /proc/cpuinfo && UCODE="intel-ucode"; grep -qi "AuthenticAMD" /proc/cpuinfo && UCODE="amd-ucode"
+pacstrap -K /mnt base linux linux-firmware $UCODE networkmanager network-manager-applet blueman bluez bluez-utils xorg-server xorg-xinit xorg-xrandr xorg-xinput xorg-xset arandr xf86-video-vesa xf86-video-fbdev xf86-video-intel xf86-video-amdgpu xf86-input-libinput lightdm lightdm-gtk-greeter openbox tint2 rofi picom feh pcmanfm xfdesktop gvfs lxterminal pipewire pipewire-pulse wireplumber pavucontrol ffmpeg gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-libav mpv audacious viewnior mesa vulkan-intel vulkan-radeon gamemode python python-gobject gtk3 parted ntfs-3g papirus-icon-theme plymouth syslinux efibootmgr os-prober sudo htop nano intel-undervolt ufw stress-ng lm_sensors flatpak zram-generator
+if lspci | grep -qiE "VGA|3D" && lspci | grep -qi "NVIDIA"; then
+  arch-chroot /mnt pacman -S --noconfirm --needed linux-headers nvidia-dkms nvidia-utils || true
+fi
+genfstab -U /mnt > /mnt/etc/fstab
+mkdir -p /mnt/home/$V_USER /mnt/usr/share/pixmaps /mnt/etc/xdg /mnt/etc/gtk-3.0 /mnt/etc/sudoers.d /mnt/etc/pacman.d/hooks /mnt/etc/X11/xorg.conf.d /mnt/etc/plymouth
+cp -r /etc/skel/. /mnt/home/$V_USER/ && rm -f /mnt/home/$V_USER/Desktop/install-violet.desktop
+cp -r /usr/share/themes/Obsidian-Violet /mnt/usr/share/themes/ && cp -r /usr/share/pixmaps/violet /mnt/usr/share/pixmaps/
+cp -r /usr/share/icons/Violet-Minimal /usr/share/icons/Violet-Cursor /usr/share/icons/default /mnt/usr/share/icons/
+cp /usr/share/applications/violet-* /mnt/usr/share/applications/ && cp -r /etc/xdg/. /mnt/etc/xdg/ && cp -r /etc/X11/xorg.conf.d/. /mnt/etc/X11/xorg.conf.d/
+cp -r /etc/gtk-3.0/. /mnt/etc/gtk-3.0/ && cp -r /etc/lightdm/. /mnt/etc/lightdm/ && cp -f /etc/environment /mnt/etc/environment 2>/dev/null || true
+cp -f /etc/sudoers.d/violet-settings /mnt/etc/sudoers.d/ 2>/dev/null || true && cp -rf /etc/pacman.d/hooks/. /mnt/etc/pacman.d/hooks/ 2>/dev/null || true
+cp /usr/local/bin/violet-* /usr/local/bin/game-opt /mnt/usr/local/bin/ 2>/dev/null || true
+rm -f /mnt/usr/local/bin/violet-installer /mnt/usr/local/bin/violet-install-backend /mnt/usr/share/applications/install-violet.desktop
+cp -r /usr/share/xsessions /usr/share/xgreeters /mnt/usr/share/ && cp -r /usr/share/plymouth/themes/violet-minimal /mnt/usr/share/plymouth/themes/ && cp /etc/plymouth/plymouthd.conf /mnt/etc/plymouth/
+printf "[zram0]\nzram-size = ram / 2\ncompression-algorithm = zstd\n" > /mnt/etc/systemd/zram-generator.conf
+OTHER=$(os-prober 2>/dev/null | head -n1 || true)
+DISK=$(echo "$V_TARGET" | sed -E "s/p?[0-9]+$//")
+mkdir -p /mnt/run/udev && mount --bind /run/udev /mnt/run/udev
+arch-chroot /mnt env OTHER="$OTHER" V_USER="$V_USER" V_PW="$V_PW" V_HOST="$V_HOST" V_TZ="$V_TZ" V_KB="$V_KB" UCODE="$UCODE" DISK="$DISK" bash -e -c '
+ln -sf /usr/share/zoneinfo/$V_TZ /etc/localtime && hwclock --systohc
+sed -i "s/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/" /etc/locale.gen && locale-gen
+echo "LANG=en_US.UTF-8" > /etc/locale.conf && printf "KEYMAP=$V_KB\nFONT=default8x16\n" > /etc/vconsole.conf && echo "$V_HOST" > /etc/hostname
+groupadd -f autologin && useradd --badname -m -G wheel,autologin,video,audio,input -s /bin/bash "$V_USER"
+printf "%s:%s\n" "$V_USER" "$V_PW" | chpasswd && printf "root:%s\n" "$V_PW" | chpasswd && chown -R "$V_USER:$V_USER" "/home/$V_USER"
+echo "%wheel ALL=(ALL:ALL) ALL" > /etc/sudoers.d/wheel && chmod 440 /etc/sudoers.d/* 2>/dev/null || true
+printf "[Seat:*]\nautologin-user=$V_USER\nautologin-session=violet\nuser-session=violet\nsession-wrapper=/bin/sh\ngreeter-session=violet-greeter\n" > /etc/lightdm/lightdm.conf
+systemctl enable lightdm NetworkManager bluetooth ufw
+plymouth-set-default-theme violet-minimal 2>/dev/null || true
+sed -i "s/^MODULES=()/MODULES=(virtio_gpu i915 amdgpu radeon)/;s/HOOKS=(base udev/HOOKS=(base udev plymouth/" /etc/mkinitcpio.conf && mkinitcpio -P
+RUUID=$(findmnt -no UUID /)
+if [ -d /sys/firmware/efi ] && mountpoint -q /boot/efi; then
+  bootctl --esp-path=/boot/efi install && mkdir -p /boot/efi/EFI/violet /boot/efi/loader/entries
+  cp -f /boot/vmlinuz-linux /boot/initramfs-linux.img /boot/*-ucode.img /boot/efi/EFI/violet/ 2>/dev/null || true
+  printf "[Trigger]\nOperation = Install\nOperation = Upgrade\nType = Path\nTarget = boot/*\n[Action]\nWhen = PostTransaction\nExec = /bin/sh -c \"cp -f /boot/vmlinuz-linux /boot/initramfs-linux*.img /boot/*-ucode.img /boot/efi/EFI/violet/ 2>/dev/null || true\"\n" > /etc/pacman.d/hooks/99-violet-efi-sync.hook
+  TMO=0; [ -n "$OTHER" ] && TMO=3
+  printf "default violet.conf\ntimeout %s\nconsole-mode max\n" "$TMO" > /boot/efi/loader/loader.conf
+  UC=""; [ -n "$UCODE" ] && [ -f "/boot/efi/EFI/violet/$UCODE.img" ] && UC="initrd /EFI/violet/$UCODE.img\n"
+  printf "title VIOLET-ARCH\nlinux /EFI/violet/vmlinuz-linux\n${UC}initrd /EFI/violet/initramfs-linux.img\noptions root=UUID=%s rw quiet splash loglevel=0 rd.udev.log_level=0 vt.global_cursor_default=0\n" "$RUUID" > /boot/efi/loader/entries/violet.conf
+else
+  mkdir -p /boot/syslinux && cp /usr/lib/syslinux/bios/*.c32 /boot/syslinux/
+  PNUM=$(findmnt -no SOURCE / | grep -oE "[0-9]+$" || echo 1); MBR_BIN="mbr.bin"; [ "$(blkid -s PTTYPE -o value "$DISK")" = "gpt" ] && MBR_BIN="gptmbr.bin" && parted -s "$DISK" set "$PNUM" legacy_boot on 2>/dev/null || parted -s "$DISK" set "$PNUM" boot on 2>/dev/null || true; dd bs=440 count=1 conv=notrunc if="/usr/lib/syslinux/bios/$MBR_BIN" of="$DISK"
+extlinux --install /boot/syslinux
+  IR="../initramfs-linux.img"; [ -n "$UCODE" ] && [ -f "/boot/$UCODE.img" ] && IR="../$UCODE.img,../initramfs-linux.img"
+  if [ -n "$OTHER" ]; then
+    ON=$(echo "$OTHER" | cut -d: -f2); OD=$(echo "$OTHER" | cut -d: -f1); OP=$(echo "$OD" | grep -oE "[0-9]+$" || echo 1)
+    printf "UI vesamenu.c32\nMENU RESOLUTION 1024 768\nMENU BACKGROUND splash.png\nPROMPT 0\nTIMEOUT 50\nDEFAULT violet\nMENU TITLE VIOLET-ARCH  |  SELECT OPERATING SYSTEM\nMENU COLOR screen 37;40 #00000000 #ff12101a none\nMENU COLOR border 35;40 #ff7c5dfa #ff12101a none\nMENU COLOR title 1;35;40 #ffc4b5fd #ff12101a none\nMENU COLOR sel 37;45 #ffffffff #ff7c5dfa none\nMENU COLOR unsel 37;40 #ffede9fe #ff12101a none\nMENU COLOR timeout 35;40 #ffa78bfa #ff12101a none\nLABEL violet\n  MENU LABEL  VIOLET-ARCH (Primary OS)\n  LINUX ../vmlinuz-linux\n  INITRD %s\n  APPEND root=UUID=%s rw quiet splash loglevel=0 rd.udev.log_level=0 vt.global_cursor_default=0\nLABEL other\n  MENU LABEL  %s (%s)\n  COM32 chain.c32\n  APPEND hd0 %s\n" "$IR" "$RUUID" "$ON" "$OD" "$OP" | tee /boot/syslinux/syslinux.cfg /boot/syslinux/extlinux.conf >/dev/null
+  else
+    printf "DEFAULT violet\nTIMEOUT 1\nLABEL violet\n  LINUX ../vmlinuz-linux\n  INITRD %s\n  APPEND root=UUID=%s rw quiet splash loglevel=0 rd.udev.log_level=0 vt.global_cursor_default=0\n" "$IR" "$RUUID" | tee /boot/syslinux/syslinux.cfg /boot/syslinux/extlinux.conf >/dev/null
+  fi
+fi
+'
+mkdir -p /mnt/var/log && cp /tmp/violet-install.log /mnt/var/log/violet-install.log
+umount -l /mnt/run/udev 2>/dev/null || true; umount -R /mnt 2>/dev/null || true
+echo "VIOLET-ARCH INSTALLED SUCCESSFULLY!" && read -p "Press Enter..."
