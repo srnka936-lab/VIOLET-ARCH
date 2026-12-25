@@ -9,9 +9,4 @@ setxkbmap -option numpad:mac 2>/dev/null &
 /usr/local/bin/violet-peripherals &
 feh --bg-fill /usr/share/pixmaps/violet/wallpaper.png 2>/dev/null &
 picom --config /etc/xdg/picom.conf -b
-tint2 &
-nm-applet &
-violet-widget &
-exec dbus-run-session sh -c '/usr/lib/gvfsd & /usr/lib/gvfsd-trash & /usr/lib/xfce4/xfconf/xfconfd & sleep 0.3;
-[ -f ~/.config/violet/display.sh ] && sh ~/.config/violet/display.sh &
-[ ! -d /run/archiso ] && [ ! -f ~/.config/violet/welcomed ] && violet-welcome & (sleep 1.2 && xrandr --output Virtual-1 --mode 1920x1080 2>/dev/null; /usr/local/bin/violet-set-wallpaper /usr/share/pixmaps/violet/wallpaper.png) & /usr/local/bin/violet-trust-apps & (sleep 1.4 && xfdesktop --sm-client-disable) & exec openbox'
+exec dbus-run-session sh -c '/usr/lib/gvfsd & /usr/lib/gvfsd-trash & /usr/lib/xfce4/xfconf/xfconfd & sleep 0.3; tint2 & nm-applet & violet-widget & [ -f ~/.config/violet/display.sh ] && sh ~/.config/violet/display.sh & [ ! -d /run/archiso ] && [ ! -f ~/.config/violet/welcomed ] && violet-welcome & (sleep 1.2 && xrandr --output Virtual-1 --mode 1920x1080 2>/dev/null; /usr/local/bin/violet-set-wallpaper /usr/share/pixmaps/violet/wallpaper.png) & /usr/local/bin/violet-trust-apps & (sleep 1.4 && xfdesktop --sm-client-disable) & exec openbox'

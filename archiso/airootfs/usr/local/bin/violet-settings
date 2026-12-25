@@ -171,6 +171,13 @@ class VioletSettings(Gtk.Window):
                 subprocess.Popen(f"xfconf-query -c xfce4-desktop -p {pr} --create -t bool -s {val} && xfdesktop --reload", shell=True)
             cb.connect("toggled", on_tog)
             sys_box.pack_start(cb, False, False, 0)
+        scb = Gtk.CheckButton(label="Settings Desktop Shortcut")
+        scb.set_active(os.path.exists(os.path.expanduser("~/Desktop/violet-settings.desktop")))
+        def on_scb(b):
+            dst = os.path.expanduser("~/Desktop/violet-settings.desktop")
+            if b.get_active(): subprocess.Popen(f"mkdir -p ~/Desktop && cp /usr/share/applications/violet-settings.desktop '{dst}' && chmod +x '{dst}' && xfdesktop --reload", shell=True)
+            else: subprocess.Popen(f"rm -f '{dst}' && xfdesktop --reload", shell=True)
+        scb.connect("toggled", on_scb); sys_box.pack_start(scb, False, False, 0)
         sys_box.show_all()
         sys_pop.add(sys_box)
         sys_btn.set_popover(sys_pop)
