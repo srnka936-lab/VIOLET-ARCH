@@ -2,6 +2,12 @@ name: Build VIOLET-ARCH ISO
 
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -198,3 +204,10 @@ jobs:
         with:
           name: VIOLET-ARCH-ISO
           path: /tmp/out/*.iso
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: /tmp/out/*.iso
+          generate_release_notes: true

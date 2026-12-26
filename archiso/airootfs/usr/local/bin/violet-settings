@@ -126,8 +126,7 @@ class VioletSettings(Gtk.Window):
         stack.add_titled(p_gam, "gaming", "Gaming Tweaks")
 
         p_dis = self.make_page("Display & Desktop Appearance")
-        p_dis.pack_start(self.make_switch_row("Bottom Taskbar Position", "ON = Bottom bar (Mint/Windows style) • OFF = Top bar", "bottom_bar", self.toggle_bar_pos, default=True), False, False, 5)
-        p_dis.pack_start(self.make_switch_row("Desktop Compositor (Picom)", "Smooth shadows & transparency (Turn OFF for max FPS)", "picom", self.toggle_picom, default=True), False, False, 5)
+        p_dis.pack_start(self.make_switch_row("Bottom Taskbar Position", "ON = Bottom bar (Mint/Windows style) • OFF = Top bar", "bottom_bar", self.toggle_bar_pos, default=("panel_position = top" not in open(os.path.expanduser("~/.config/tint2/tint2rc")).read())), False, False, 5)
         wall_combo = Gtk.ComboBoxText()
         walls = [
             ("01 • Violet Abyss (Default)", "wallpaper.png"),
@@ -219,7 +218,7 @@ class VioletSettings(Gtk.Window):
         kb_btn.connect("clicked", lambda *_: subprocess.Popen(["violet-kb-picker"]))
         p_inp.pack_start(self.make_widget_row("Keyboard Layout", "Open scrollable list of 39 keyboard languages", kb_btn), False, False, 4)
         p_inp.pack_start(self.make_switch_row("Touchpad Tap-to-Click", "Enable tapping on laptop touchpads", "tap", self.toggle_tap, default=True), False, False, 5)
-        p_inp.pack_start(self.make_switch_row("Natural Scrolling (Touchpad Only)", "Reverse scroll direction on laptop touchpads only", "nat_scroll", self.toggle_nat_scroll, default=True), False, False, 5)
+        p_inp.pack_start(self.make_switch_row("Natural Scrolling (Touchpad Only)", "Reverse scroll direction on laptop touchpads only", "nat_scroll", self.toggle_nat_scroll, default=False), False, False, 5)
         ms_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, -1.0, 1.0, 0.1); ms_scale.set_value(0.0); ms_scale.set_size_request(165, -1)
         ms_scale.connect("value-changed", lambda w: subprocess.Popen(f"xinput list --name-only | grep -viE 'touchpad|trackpad|synaptics|elan|alps' | xargs -I{{}} xinput set-prop '{{}}' 'libinput Accel Speed' {w.get_value():.1f} 2>/dev/null", shell=True))
         ms_rst = Gtk.Button(label="Reset"); ms_rst.connect("clicked", lambda *_: ms_scale.set_value(0.0))
@@ -232,8 +231,7 @@ class VioletSettings(Gtk.Window):
         tp_box = Gtk.Box(spacing=8); tp_box.pack_start(tp_scale, False, False, 0); tp_box.pack_start(tp_rst, False, False, 0)
         p_inp.pack_start(self.make_widget_row("Touchpad Sensitivity (Cursor Speed)", "Adjust laptop touchpad pointer speed", tp_box), False, False, 5)
 
-        p_inp.pack_start(self.make_switch_row("Touchpad Two-Finger Scrolling", "Scroll pages smoothly with two fingers", "tp_2f", lambda sw, _: subprocess.Popen(f"xinput list --name-only | grep -i touchpad | xargs -I{{}} xinput set-prop '{{}}' 'libinput Scroll Method Enabled' {1 if sw.get_active() else 0}, 0, 0 2>/dev/null", shell=True), default=True), False, False, 5)
-        p_inp.pack_start(self.make_switch_row("Disable Touchpad While Typing", "Prevents accidental palm clicks while typing", "tp_dwt", lambda sw, _: subprocess.Popen(f"xinput list --name-only | grep -i touchpad | xargs -I{{}} xinput set-prop '{{}}' 'libinput Disable While Typing Enabled' {1 if sw.get_active() else 0} 2>/dev/null", shell=True), default=True), False, False, 5)
+        p_inp.pack_start(self.make_switch_row("Disable Touchpad While Typing", "Prevents accidental palm clicks while typing", "tp_dwt", lambda sw, _: subprocess.Popen(f"xinput list --name-only | grep -i touchpad | xargs -I{{}} xinput set-prop '{{}}' 'libinput Disable While Typing Enabled' {1 if sw.get_active() else 0} 2>/dev/null", shell=True), default=("panel_position = top" not in open(os.path.expanduser("~/.config/tint2/tint2rc")).read())), False, False, 5)
         stack.add_titled(p_inp, "input", "Mouse & Keyboard")
 
         p_time = self.make_page("Power, Battery & Time")
@@ -248,7 +246,7 @@ class VioletSettings(Gtk.Window):
         p_net.pack_start(self.make_btn_row("Bluetooth Manager", "Pair controllers, headphones & speakers", "blueman-manager"), False, False, 5)
         stack.add_titled(p_net, "network", "Network & Sound")
 
-        p_time.pack_start(self.make_switch_row("Automatic Network Time (NTP)", "Sync clock automatically with internet time servers", "ntp_sync", lambda sw, _: subprocess.Popen(f"sudo timedatectl set-ntp {'true' if sw.get_active() else 'false'}", shell=True), default=True), False, False, 5)
+        p_time.pack_start(self.make_switch_row("Automatic Network Time (NTP)", "Sync clock automatically with internet time servers", "ntp_sync", lambda sw, _: subprocess.Popen(f"sudo timedatectl set-ntp {'true' if sw.get_active() else 'false'}", shell=True), default=("panel_position = top" not in open(os.path.expanduser("~/.config/tint2/tint2rc")).read())), False, False, 5)
         p_time.pack_start(self.make_btn_row("Set Hardware Clock to Local Time", "Fixes Windows dual-boot time offset", "sudo timedatectl set-local-rtc 1 --adjust-system-clock"), False, False, 5)
         pwr_c = Gtk.ComboBoxText()
         for m in ["Balanced (Recommended)", "Performance (Max FPS)", "Quiet (Cool & Battery)"]: pwr_c.append_text(m)
@@ -269,12 +267,12 @@ class VioletSettings(Gtk.Window):
 
         # 7. Security & Password
         p_sec = self.make_page("Security & Account Password")
-        p_sec.pack_start(self.make_switch_row("Firewall Protection (UFW)", "Blocks unwanted incoming connections (Recommended ON)", "ufw", self.toggle_ufw, default=True), False, False, 5)
+        p_sec.pack_start(self.make_switch_row("Firewall Protection (UFW)", "Blocks unwanted incoming connections (Recommended ON)", "ufw", self.toggle_ufw, default=("panel_position = top" not in open(os.path.expanduser("~/.config/tint2/tint2rc")).read())), False, False, 5)
         set_pw = "lxterminal -e 'sudo passwd $USER && printf '%s\\n' \"#%PAM-1.0\\nauth required pam_unix.so\\naccount required pam_unix.so\\npassword required pam_unix.so\\nsession optional pam_systemd.so\\nsession required pam_unix.so\\n\" | sudo tee /etc/pam.d/lightdm >/dev/null && read -p \"Password active! Press Enter...\"'"
         clr_pw = "lxterminal -e 'sudo passwd -d $USER && printf '%s\\n' \"#%PAM-1.0\\nauth sufficient pam_permit.so\\naccount sufficient pam_permit.so\\npassword sufficient pam_permit.so\\nsession optional pam_systemd.so\\nsession sufficient pam_permit.so\\n\" | sudo tee /etc/pam.d/lightdm >/dev/null && read -p \"Password removed! Press Enter...\"'"
         p_sec.pack_start(self.make_btn_row("Set / Change Account Password", "Protects Lock Screen & Login Screen", set_pw), False, False, 5)
         p_sec.pack_start(self.make_btn_row("Remove Password (Passwordless Mode)", "Allow login & unlock without password", clr_pw), False, False, 5)
-        p_sec.pack_start(self.make_switch_row("Auto-Login on Boot", "Skip login screen on startup", "autologin", lambda sw, _: subprocess.Popen(f"sudo sed -i 's/^#*autologin-user=.*/{'autologin-user=' + os.environ.get('USER','violet') if sw.get_active() else '#autologin-user=violet'}/' /etc/lightdm/lightdm.conf", shell=True), default=True), False, False, 5)
+        p_sec.pack_start(self.make_switch_row("Auto-Login on Boot", "Skip login screen on startup", "autologin", lambda sw, _: subprocess.Popen(f"sudo sed -i 's/^#*autologin-user=.*/{'autologin-user=' + os.environ.get('USER','violet') if sw.get_active() else '#autologin-user=violet'}/' /etc/lightdm/lightdm.conf", shell=True), default=("panel_position = top" not in open(os.path.expanduser("~/.config/tint2/tint2rc")).read())), False, False, 5)
         stack.add_titled(p_sec, "security", "Security")
 
         # 7. Apps, Office & Installation
@@ -366,21 +364,22 @@ class VioletSettings(Gtk.Window):
         subprocess.Popen(f"for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -w \"$f\" ] && echo {gov} | sudo tee \"$f\" >/dev/null; done; for f in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do [ -w \"$f\" ] && echo {gov} | sudo tee \"$f\" >/dev/null; done", shell=True)
 
     def toggle_throttle(self, sw, _):
-        if sw.get_active():
-            subprocess.Popen("echo 0 | sudo tee /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null; echo 1 | sudo tee /sys/devices/system/cpu/cpufreq/boost 2>/dev/null; true", shell=True)
-        else:
-            subprocess.Popen("echo 1 | sudo tee /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null; echo 0 | sudo tee /sys/devices/system/cpu/cpufreq/boost 2>/dev/null; true", shell=True)
+        on = sw.get_active()
+        nt, bst, prof = ("0", "1", "performance") if on else ("1", "0", "balanced")
+        subprocess.Popen(f'echo {nt} | sudo tee /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null; echo {bst} | sudo tee /sys/devices/system/cpu/cpufreq/boost 2>/dev/null; [ -w /sys/firmware/acpi/platform_profile ] && echo {prof} | sudo tee /sys/firmware/acpi/platform_profile 2>/dev/null; true', shell=True)
+        self.gam_status.set_markup(f"<span size='small' foreground='#c4b5fd'>{'Turbo &amp; Max TDP unlocked' if on else 'Default power limits restored'} on <b>{self.cpu_vendor}</b></span>")
 
     def toggle_undervolt(self, sw, _):
         on = sw.get_active()
         v_cpu, v_gpu, ryz, od_cmd, nv_mul = ("-35", "-25", "--coall=-10", "vo -25", "0.85") if on else ("0", "0", "--set-coall=0", "r", "1.00")
         cmd = (
-            f"printf 'undervolt 0 \"CPU\" {v_cpu}\nundervolt 1 \"GPU\" {v_gpu}\nundervolt 2 \"CPU Cache\" {v_cpu}\n' | sudo tee /etc/intel-undervolt.conf >/dev/null && sudo intel-undervolt apply 2>/dev/null || true; "
-            f"sudo ryzenadj {ryz} 2>/dev/null || true; "
-            f"for od in /sys/class/drm/card*/device/pp_od_clk_voltage; do [ -w \"$od\" ] && printf '{od_cmd}\nc\n' | sudo tee \"$od\" >/dev/null 2>&1 || true; done; "
-            f"if command -v nvidia-smi >/dev/null 2>&1; then DEF=$(nvidia-smi -q -d POWER | awk '/Default Power Limit/{{print int($5*{nv_mul}); exit}}'); [ -n \"$DEF\" ] && sudo nvidia-smi -pm 1 >/dev/null 2>&1 && sudo nvidia-smi -pl \"$DEF\" >/dev/null 2>&1 || true; fi"
+            f'if [ -e /dev/cpu/0/msr ] || sudo modprobe msr 2>/dev/null; then printf "undervolt 0 CPU {v_cpu}\nundervolt 1 GPU {v_gpu}\nundervolt 2 \"CPU Cache\" {v_cpu}\n" | sudo tee /etc/intel-undervolt.conf >/dev/null && sudo intel-undervolt apply 2>/dev/null || true; fi; '
+            f'command -v ryzenadj >/dev/null 2>&1 && sudo ryzenadj {ryz} 2>/dev/null || true; '
+            f'for od in /sys/class/drm/card*/device/pp_od_clk_voltage; do [ -w "$od" ] && printf "{od_cmd}\nc\n" | sudo tee "$od" >/dev/null 2>&1 || true; done; '
+            rf'if command -v nvidia-smi >/dev/null 2>&1; then LIM=$(nvidia-smi -q -d POWER | awk "/(Default|Current) Power Limit/{{if(\$5+0>0){{print int(\$5*{nv_mul}); exit}}}}"); [ -n "$LIM" ] && [ "$LIM" -gt 0 ] && sudo nvidia-smi -pm 1 >/dev/null 2>&1 && sudo nvidia-smi -pl "$LIM" >/dev/null 2>&1 || true; fi'
         )
         subprocess.Popen(cmd, shell=True)
+        self.gam_status.set_markup(f"<span size='small' foreground='#c4b5fd'>{'Safe undervolt &amp; thermal curve applied' if on else 'Stock voltages restored'} ({self.cpu_vendor} + {self.gpu_name[:32]})</span>")
 
     def toggle_vsync(self, sw, _):
         if sw.get_active():
@@ -389,15 +388,15 @@ class VioletSettings(Gtk.Window):
             subprocess.Popen("sed -i '/vblank_mode/d;/MESA_VK_WSI_PRESENT_MODE/d;/__GL_SYNC_TO_VBLANK/d' ~/.profile 2>/dev/null", shell=True)
 
         if sw.get_active():
-            subprocess.Popen("sudo sed -i 's/fading = true;/fading = false;/' /etc/xdg/picom.conf 2>/dev/null; sed -i 's/gtk-enable-animations=.*/gtk-enable-animations=0/' ~/.config/gtk-3.0/settings.ini 2>/dev/null; grep -q gtk-enable-animations ~/.config/gtk-3.0/settings.ini || echo 'gtk-enable-animations=0' >> ~/.config/gtk-3.0/settings.ini; pkill picom; picom --config /etc/xdg/picom.conf -b", shell=True)
+            subprocess.Popen("sudo sed -i 's/fading = true;/fading = false;/' /etc/xdg/picom.conf 2>/dev/null; sed -i 's/gtk-enable-animations=.*/gtk-enable-animations=0/' ~/.config/gtk-3.0/settings.ini 2>/dev/null; grep -q gtk-enable-animations ~/.config/gtk-3.0/settings.ini || echo 'gtk-enable-animations=0' >> ~/.config/gtk-3.0/settings.ini", shell=True)
         else:
-            subprocess.Popen("sudo sed -i 's/fading = false;/fading = true;/' /etc/xdg/picom.conf 2>/dev/null; sed -i 's/gtk-enable-animations=.*/gtk-enable-animations=1/' ~/.config/gtk-3.0/settings.ini 2>/dev/null; pkill picom; picom --config /etc/xdg/picom.conf -b", shell=True)
+            subprocess.Popen("sudo sed -i 's/fading = false;/fading = true;/' /etc/xdg/picom.conf 2>/dev/null; sed -i 's/gtk-enable-animations=.*/gtk-enable-animations=1/' ~/.config/gtk-3.0/settings.ini 2>/dev/null", shell=True)
 
     def toggle_triple_buf(self, sw, _):
         if sw.get_active():
-            subprocess.Popen("grep -q __GL_MaxFramesAllowed ~/.profile 2>/dev/null || echo 'export __GL_MaxFramesAllowed=1' >> ~/.profile; for o in $(xrandr | awk '/ connected/{print $1}'); do xrandr --output \"$o\" --set TearFree off 2>/dev/null; done; sudo sed -i 's/unredir-if-possible = .*/unredir-if-possible = true;/' /etc/xdg/picom.conf 2>/dev/null; pkill picom; picom --config /etc/xdg/picom.conf -b", shell=True)
+            subprocess.Popen("grep -q __GL_MaxFramesAllowed ~/.profile 2>/dev/null || echo 'export __GL_MaxFramesAllowed=1' >> ~/.profile; for o in $(xrandr | awk '/ connected/{print $1}'); do xrandr --output \"$o\" --set TearFree off 2>/dev/null; done; sudo sed -i 's/unredir-if-possible = .*/unredir-if-possible = true;/' /etc/xdg/picom.conf 2>/dev/null", shell=True)
         else:
-            subprocess.Popen("sed -i '/__GL_MaxFramesAllowed/d' ~/.profile 2>/dev/null; for o in $(xrandr | awk '/ connected/{print $1}'); do xrandr --output \"$o\" --set TearFree auto 2>/dev/null; done; sudo sed -i 's/unredir-if-possible = .*/unredir-if-possible = false;/' /etc/xdg/picom.conf 2>/dev/null; pkill picom; picom --config /etc/xdg/picom.conf -b", shell=True)
+            subprocess.Popen("sed -i '/__GL_MaxFramesAllowed/d' ~/.profile 2>/dev/null; for o in $(xrandr | awk '/ connected/{print $1}'); do xrandr --output \"$o\" --set TearFree auto 2>/dev/null; done; sudo sed -i 's/unredir-if-possible = .*/unredir-if-possible = false;/' /etc/xdg/picom.conf 2>/dev/null", shell=True)
 
     def toggle_mouse_accel(self, sw, _):
         prof = "0, 1" if sw.get_active() else "1, 0"
@@ -470,26 +469,22 @@ class VioletSettings(Gtk.Window):
             cfg = os.path.expanduser("~/.config/violet-static-wall")
             os.makedirs(os.path.dirname(cfg), exist_ok=True); open(cfg, "w").write(fn)
             mode = getattr(self, "static_scale_mode", "crop")
-            subprocess.Popen(["pcmanfm", f"--wallpaper-mode={mode}", "--set-wallpaper", fn])
+            subprocess.Popen(["violet-set-wallpaper", fn])
         dlg.destroy()
 
     def toggle_bar_pos(self, sw, _):
         pos = "bottom" if sw.get_active() else "top"
-        subprocess.Popen(f"sed -i 's/panel_position = .*/panel_position = {pos} center horizontal/' ~/.config/tint2/tint2rc && killall -SIGUSR1 tint2", shell=True)
-
-    def toggle_picom(self, sw, _):
-        subprocess.Popen(["picom", "-b"] if sw.get_active() else ["pkill", "picom"])
+        subprocess.Popen(f"sed -i 's/panel_position = .*/panel_position = {pos} center horizontal/' ~/.config/tint2/tint2rc && pkill -x tint2; sleep 0.1; tint2 >/dev/null 2>&1 & pkill -USR1 -f violet-widget", shell=True)
 
     def toggle_dpms(self, sw, _):
         subprocess.Popen(["xset", "s", "off", "-dpms"] if sw.get_active() else ["xset", "s", "on", "+dpms"])
 
-    def toggle_tap(self, sw, _):
-        val = "1" if sw.get_active() else "0"
-        subprocess.Popen(f"xinput list --name-only | grep -i touchpad | xargs -I{{}} xinput set-prop '{{}}' 'libinput Tapping Enabled' {val}", shell=True)
+    def _tp_prop(self, prop, val):
+        cmd = rf'for id in $(xinput list --id-only); do nm=$(xinput list --name-only "$id"); pr=$(xinput list-props "$id"); if echo "$pr" | grep -q "libinput Tapping Enabled (" || echo "$nm" | grep -qiE "touchpad|trackpad|synaptics|elan|alps"; then pid=$(echo "$pr" | awk -F"[()]" "/{prop} \\(/{{print \$2; exit}}"); [ -n "$pid" ] && xinput set-prop "$id" "$pid" {val} 2>/dev/null; fi; done'
+        subprocess.Popen(cmd, shell=True)
 
-    def toggle_nat_scroll(self, sw, _):
-        val = "1" if sw.get_active() else "0"
-        subprocess.Popen(f'for id in $(xinput list --id-only); do name=$(xinput list --name-only $id); props=$(xinput list-props $id); if echo "$props" | grep -q "libinput Tapping Enabled (" || echo "$name" | grep -qiE "touchpad|trackpad|synaptics|elan|alps"; then xinput set-prop $id "libinput Natural Scrolling Enabled" {val}; fi; done', shell=True)
+    def toggle_tap(self, sw, _): self._tp_prop("libinput Tapping Enabled", "1" if sw.get_active() else "0")
+    def toggle_nat_scroll(self, sw, _): self._tp_prop("libinput Natural Scrolling Enabled", "1" if sw.get_active() else "0")
 
 win = VioletSettings()
 win.connect("destroy", Gtk.main_quit)

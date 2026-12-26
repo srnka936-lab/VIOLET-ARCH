@@ -29,7 +29,6 @@ lightdm-gtk-greeter
 openbox
 tint2
 rofi
-picom
 feh
 pcmanfm
 lxterminal

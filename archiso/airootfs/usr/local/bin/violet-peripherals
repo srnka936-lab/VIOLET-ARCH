@@ -3,9 +3,9 @@
 for id in $(xinput list --id-only 2>/dev/null); do
     name=$(xinput list --name-only "$id" 2>/dev/null)
     props=$(xinput list-props "$id" 2>/dev/null)
-    if echo "$props" | grep -q "libinput Tapping Enabled (" || echo "$name" | grep -qiE "touchpad|trackpad|synaptics|elan|alps"; then
+    if echo "$props" | grep -q "libinput Tapping Enabled ("; then
         echo "$props" | grep -q "libinput Tapping Enabled (" && xinput set-prop "$id" "libinput Tapping Enabled" 1 2>/dev/null
-        echo "$props" | grep -q "libinput Natural Scrolling Enabled (" && xinput set-prop "$id" "libinput Natural Scrolling Enabled" 1 2>/dev/null
+        echo "$props" | grep -q "libinput Natural Scrolling Enabled (" && xinput set-prop "$id" "libinput Natural Scrolling Enabled" 0 2>/dev/null
     else
         echo "$props" | grep -q "libinput Natural Scrolling Enabled (" && xinput set-prop "$id" "libinput Natural Scrolling Enabled" 0 2>/dev/null
     fi

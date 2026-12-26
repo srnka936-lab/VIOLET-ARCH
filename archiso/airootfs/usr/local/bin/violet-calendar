@@ -22,6 +22,6 @@ class CalPop(Gtk.Window):
         top.pack_start(lbl, True, True, 0); top.pack_end(xb, False, False, 0); b.pack_start(top, False, False, 0)
         b.pack_start(Gtk.Calendar(), True, True, 0)
         self.connect("key-press-event", lambda _, e: Gtk.main_quit() if e.keyval == Gdk.KEY_Escape else None)
-        g = Gdk.Display.get_default().get_primary_monitor().get_geometry(); self.move(g.width - 285, g.height - 280)
+        g = Gdk.Display.get_default().get_primary_monitor().get_geometry(); self.move(g.width - 285, 56 if ('panel_position = top' in open(os.path.expanduser('~/.config/tint2/tint2rc')).read()) else g.height - 280)
 
 w = CalPop(); w.show_all(); Gtk.main()

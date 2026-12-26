@@ -33,6 +33,6 @@ class TrayPopup(Gtk.Window):
         b.pack_end(b_mix, False, False, 0)
         self.connect("key-press-event", lambda _, e: Gtk.main_quit() if e.keyval == Gdk.KEY_Escape else None)
         mon = Gdk.Display.get_default().get_primary_monitor().get_geometry()
-        self.move(mon.width - 300, mon.height - 275)
+        self.move(mon.width - 300, 56 if ('panel_position = top' in open(os.path.expanduser('~/.config/tint2/tint2rc')).read()) else mon.height - 275)
 
 w = TrayPopup(); w.show_all(); Gtk.main()

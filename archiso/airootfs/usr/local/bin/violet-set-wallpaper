@@ -1,6 +1,10 @@
 #!/bin/sh
 WP="${1:-/usr/share/pixmaps/violet/wallpaper.png}"
+[ -z "$DBUS_SESSION_BUS_ADDRESS" ] && XPID=$(pgrep -u "$USER" xfconfd | head -n1) && [ -n "$XPID" ] && export $(tr '\0' '\n' < /proc/$XPID/environ | grep ^DBUS_SESSION_BUS_ADDRESS=)
 feh --bg-fill "$WP" 2>/dev/null
-for p in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep "last-image$"); do
-  xfconf-query -c xfce4-desktop -p "$p" -s "$WP" 2>/dev/null
+MON=$(xrandr 2>/dev/null | awk '/ connected/{print $1; exit}')
+for M in monitor0 "monitor${MON}" monitorVirtual-1; do
+  xfconf-query -c xfce4-desktop -p "/backdrop/screen0/${M}/workspace0/last-image" --create -t string -s "$WP" 2>/dev/null
+  xfconf-query -c xfce4-desktop -p "/backdrop/screen0/${M}/workspace0/image-style" --create -t int -s 5 2>/dev/null
 done
+xfdesktop --reload 2>/dev/null

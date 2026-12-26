@@ -41,7 +41,7 @@ else
   fi
 fi
 UCODE=""; grep -qi "GenuineIntel" /proc/cpuinfo && UCODE="intel-ucode"; grep -qi "AuthenticAMD" /proc/cpuinfo && UCODE="amd-ucode"
-pacstrap -K /mnt base linux linux-firmware $UCODE networkmanager network-manager-applet blueman bluez bluez-utils xorg-server xorg-xinit xorg-xrandr xorg-xinput xorg-xset arandr xf86-video-vesa xf86-video-fbdev xf86-video-intel xf86-video-amdgpu xf86-input-libinput lightdm lightdm-gtk-greeter openbox tint2 rofi picom feh pcmanfm xfdesktop gvfs lxterminal pipewire pipewire-pulse wireplumber pavucontrol ffmpeg gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-libav mpv audacious viewnior mesa vulkan-intel vulkan-radeon gamemode python python-gobject gtk3 parted ntfs-3g papirus-icon-theme plymouth syslinux efibootmgr os-prober sudo htop nano intel-undervolt ufw stress-ng lm_sensors flatpak zram-generator
+pacstrap -K /mnt base linux linux-firmware $UCODE networkmanager network-manager-applet blueman bluez bluez-utils xorg-server xorg-xinit xorg-xrandr xorg-xinput xorg-xset arandr xf86-video-vesa xf86-video-fbdev xf86-video-intel xf86-video-amdgpu xf86-input-libinput lightdm lightdm-gtk-greeter openbox tint2 rofi feh pcmanfm xfdesktop gvfs lxterminal pipewire pipewire-pulse wireplumber pavucontrol ffmpeg gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-libav mpv audacious viewnior mesa vulkan-intel vulkan-radeon gamemode python python-gobject gtk3 parted ntfs-3g papirus-icon-theme plymouth syslinux efibootmgr os-prober sudo htop nano intel-undervolt ufw stress-ng lm_sensors flatpak zram-generator
 if lspci | grep -qiE "VGA|3D" && lspci | grep -qi "NVIDIA"; then
   arch-chroot /mnt pacman -S --noconfirm --needed linux-headers nvidia-dkms nvidia-utils || true
 fi

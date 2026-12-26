@@ -87,7 +87,8 @@ class StartMenu(Gtk.Window):
         b.pack_end(pbox, False, False, 2)
         self.connect("key-press-event", lambda _, e: Gtk.main_quit() if e.keyval in (Gdk.KEY_Escape, Gdk.KEY_Super_L, Gdk.KEY_Super_R) else None)
         mon = Gdk.Display.get_default().get_primary_monitor().get_geometry()
-        self.move(8, mon.height - 565)
+        top = 'panel_position = top' in open(os.path.expanduser('~/.config/tint2/tint2rc')).read()
+        self.move(8, 56 if top else mon.height - 565)
 
     def populate(self, _):
         q = self.search.get_text().strip().lower()

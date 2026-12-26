@@ -1,67 +1,63 @@
 #!/usr/bin/env python3
-import os, signal, shutil, subprocess, gi
+import os, time, signal, shutil, subprocess, gi
 os.environ["GTK_THEME"] = "Adwaita:dark"
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GLib
-
-CSS = b"*{border-radius:0px;box-shadow:none} window{background:#12101a;color:#ede9fe} treeview.view{background:#161222;color:#ede9fe} treeview.view:selected{background:#7c5dfa;color:#fff} button{background:#1e1830;color:#ede9fe;border:1px solid #4c3a75;padding:6px 12px} button:hover{background:#7c5dfa;color:#fff} progressbar trough{background:#1e1830;border:1px solid #4c3a75;min-height:14px} progressbar progress{background:#7c5dfa;min-height:14px}"
-
+CSS = b"*{border-radius:0px;box-shadow:none} window{background:#12101a;color:#ede9fe} treeview.view{background:#161222;color:#ede9fe} treeview.view:selected{background:#7c5dfa;color:#fff} treeview header button{background:#1e1830;color:#c4b5fd;border:1px solid #362a54;padding:6px 8px;font-weight:bold} button{background:#1e1830;color:#ede9fe;border:1px solid #4c3a75;padding:6px 12px} button:hover{background:#7c5dfa;color:#fff} progressbar trough{background:#1e1830;border:1px solid #4c3a75;min-height:14px} progressbar progress{background:#7c5dfa;min-height:14px}"
 class TaskMgr(Gtk.Window):
     def __init__(self):
         super().__init__(title="Task Manager")
-        self.set_default_size(680, 480); self.prev_cpu = None
+        self.set_default_size(700, 500); self.prev_cpu = None; self.sort_col = 2; self.sort_desc = True
         p = Gtk.CssProvider(); p.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10); v.set_border_width(14); self.add(v)
         bars = Gtk.Box(spacing=12)
-        self.cpu_b, self.cpu_l = self.make_stat(bars, "CPU")
-        self.ram_b, self.ram_l = self.make_stat(bars, "RAM")
-        self.dsk_b, self.dsk_l = self.make_stat(bars, "DISK")
+        self.cpu_b, self.cpu_l = self.stat(bars); self.ram_b, self.ram_l = self.stat(bars); self.dsk_b, self.dsk_l = self.stat(bars)
         v.pack_start(bars, False, False, 0)
-        self.store = Gtk.ListStore(int, str, str, str)
-        self.tree = Gtk.TreeView(model=self.store)
-        for i, title in enumerate(["PID", "Process", "CPU %", "RAM"]):
-            col = Gtk.TreeViewColumn(title, Gtk.CellRendererText(), text=i); col.set_expand(i == 1); self.tree.append_column(col)
-        sw = Gtk.ScrolledWindow(overlay_scrolling=False); sw.set_shadow_type(Gtk.ShadowType.NONE); sw.add(self.tree); v.pack_start(sw, True, True, 0)
-        bot = Gtk.Box(spacing=8)
-        kb = Gtk.Button(label="End Process"); kb.connect("clicked", self.kill_proc)
-        bot.pack_end(kb, False, False, 0); v.pack_end(bot, False, False, 0)
-        self.refresh(); GLib.timeout_add_seconds(2, self.refresh)
-
-    def make_stat(self, box, name):
-        bx = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        lbl = Gtk.Label(xalign=0); bar = Gtk.ProgressBar()
-        bx.pack_start(lbl, False, False, 0); bx.pack_start(bar, False, False, 0)
-        box.pack_start(bx, True, True, 0); return bar, lbl
-
+        self.store = Gtk.ListStore(int, str, str, str); self.tree = Gtk.TreeView(model=self.store); self.cols = []
+        for i, t in enumerate(["PID", "Process", "CPU %", "RAM"]):
+            c = Gtk.TreeViewColumn(t, Gtk.CellRendererText(), text=i); c.set_expand(i == 1); c.set_clickable(True)
+            c.connect("clicked", self.sort_by, i); self.tree.append_column(c); self.cols.append((c, t))
+        self.sw = Gtk.ScrolledWindow(overlay_scrolling=False); self.sw.add(self.tree); v.pack_start(self.sw, True, True, 0)
+        bot = Gtk.Box(spacing=8); self.st = Gtk.Label(xalign=0); kb = Gtk.Button(label="End Process"); kb.connect("clicked", self.kill_p)
+        bot.pack_start(self.st, True, True, 0); bot.pack_end(kb, False, False, 0); v.pack_end(bot, False, False, 0)
+        self.hdr(); self.refresh(); GLib.timeout_add_seconds(2, self.refresh)
+    def stat(self, b):
+        x = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4); l = Gtk.Label(xalign=0); pb = Gtk.ProgressBar()
+        x.pack_start(l, False, False, 0); x.pack_start(pb, False, False, 0); b.pack_start(x, True, True, 0); return pb, l
+    def hdr(self):
+        for i, (c, t) in enumerate(self.cols): c.set_title(f"{t} {'▼' if self.sort_desc else '▲'}" if i == self.sort_col else t)
+    def sort_by(self, _, i):
+        self.sort_desc = (not self.sort_desc) if self.sort_col == i else (i in (2, 3)); self.sort_col = i; self.hdr(); self.refresh()
     def refresh(self):
-        vals = [int(x) for x in open("/proc/stat").readline().split()[1:8]]
-        idle, tot = vals[3] + vals[4], sum(vals)
-        cpu = 0.0 if not self.prev_cpu else max(0.0, min(100.0, 100.0 * (1.0 - (idle - self.prev_cpu[0]) / max(1, tot - self.prev_cpu[1]))))
-        self.prev_cpu = (idle, tot)
+        v = [int(x) for x in open("/proc/stat").readline().split()[1:8]]; idl, tot = v[3]+v[4], sum(v)
+        cpu = 0.0 if not self.prev_cpu else max(0.0, min(100.0, 100.0*(1.0-(idl-self.prev_cpu[0])/max(1, tot-self.prev_cpu[1])))); self.prev_cpu = (idl, tot)
         mi = dict(l.split(":", 1) for l in open("/proc/meminfo").read().splitlines() if ":" in l)
-        mt, ma = int(mi["MemTotal"].split()[0]) / 1048576, int(mi["MemAvailable"].split()[0]) / 1048576
-        mu = mt - ma
-        du = shutil.disk_usage("/")
-        self.cpu_b.set_fraction(cpu / 100.0); self.cpu_l.set_markup(f"<b>CPU:</b> {cpu:.1f}%")
-        self.ram_b.set_fraction(mu / max(0.1, mt)); self.ram_l.set_markup(f"<b>RAM:</b> {mu:.1f} / {mt:.1f} GB")
-        self.dsk_b.set_fraction(du.used / max(1, du.total)); self.dsk_l.set_markup(f"<b>DISK:</b> {du.used//1073741824} / {du.total//1073741824} GB")
-        sel_pid = None
-        m, it = self.tree.get_selection().get_selected()
-        if it: sel_pid = m[it][0]
-        self.store.clear()
-        out = subprocess.getoutput("ps -eo pid,comm,%cpu,rss --sort=-%cpu | head -n 36").splitlines()[1:]
-        for line in out:
-            p = line.split()
-            if len(p) >= 4 and p[0].isdigit():
-                row = self.store.append([int(p[0]), p[1], f"{p[2]}%", f"{int(p[3])//1024} MB"])
-                if sel_pid and int(p[0]) == sel_pid: self.tree.get_selection().select_iter(row)
+        mt, ma = int(mi["MemTotal"].split()[0])/1048576, int(mi["MemAvailable"].split()[0])/1048576; mu = mt-ma; du = shutil.disk_usage("/")
+        self.cpu_b.set_fraction(cpu/100.0); self.cpu_l.set_markup(f"<b>CPU:</b> {cpu:.1f}%")
+        self.ram_b.set_fraction(mu/max(0.1, mt)); self.ram_l.set_markup(f"<b>RAM:</b> {mu:.1f} / {mt:.1f} GB")
+        self.dsk_b.set_fraction(du.used/max(1, du.total)); self.dsk_l.set_markup(f"<b>DISK:</b> {du.used//1073741824} / {du.total//1073741824} GB")
+        ps = []
+        for l in subprocess.getoutput("ps -eo pid,comm,%cpu,rss --no-headers").splitlines():
+            x = l.split()
+            if len(x) >= 4 and x[0].isdigit(): ps.append((int(x[0]), x[1], float(x[2]), int(x[3])//1024))
+        ps.sort(key=[lambda r: r[0], lambda r: r[1].lower(), lambda r: r[2], lambda r: r[3]][self.sort_col], reverse=self.sort_desc)
+        top = ps[:60]
+        for idx, (pid, nm, cv, rm) in enumerate(top):
+            if idx < len(self.store):
+                it = self.store.get_iter(idx); self.store[it][0], self.store[it][1], self.store[it][2], self.store[it][3] = pid, nm, f"{cv:.1f}%", f"{rm} MB"
+            else: self.store.append([pid, nm, f"{cv:.1f}%", f"{rm} MB"])
+        while len(self.store) > len(top): self.store.remove(self.store.get_iter(len(self.store) - 1))
         return True
-
-    def kill_proc(self, _):
+    def kill_p(self, _):
         m, it = self.tree.get_selection().get_selected()
-        if it:
-            try: os.kill(m[it][0], signal.SIGTERM); self.refresh()
-            except Exception: pass
-
+        if not it: return
+        pid, nm = m[it][0], m[it][1]
+        try:
+            os.kill(pid, signal.SIGTERM); time.sleep(0.15)
+            if os.path.exists(f"/proc/{pid}"): os.kill(pid, signal.SIGKILL)
+        except PermissionError: subprocess.run(["sudo", "kill", "-9", str(pid)], stderr=subprocess.DEVNULL)
+        except ProcessLookupError: pass
+        al = os.path.exists(f"/proc/{pid}")
+        self.st.set_markup(f"<span size='small' foreground='{'#f87171' if al else '#a78bfa'}'>{'Could not stop' if al else 'Ended'} <b>{nm}</b> (PID {pid})</span>"); self.refresh()
 w = TaskMgr(); w.connect("destroy", Gtk.main_quit); w.show_all(); Gtk.main()

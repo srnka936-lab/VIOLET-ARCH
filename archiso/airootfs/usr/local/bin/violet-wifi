@@ -38,6 +38,6 @@ class WifiPop(Gtk.Window):
         newb = Gtk.Button(label="+ Create New Connection"); newb.connect("clicked", lambda *_: (subprocess.Popen(["nm-connection-editor"]), Gtk.main_quit()))
         b.pack_end(newb, False, False, 2)
         self.connect("key-press-event", lambda _, e: Gtk.main_quit() if e.keyval == Gdk.KEY_Escape else None)
-        g = Gdk.Display.get_default().get_primary_monitor().get_geometry(); self.move(g.width - 315, g.height - 305)
+        g = Gdk.Display.get_default().get_primary_monitor().get_geometry(); self.move(g.width - 315, 56 if ('panel_position = top' in open(os.path.expanduser('~/.config/tint2/tint2rc')).read()) else g.height - 305)
 
 w = WifiPop(); w.show_all(); Gtk.main()

@@ -28,7 +28,7 @@ class TimePop(Gtk.Window):
         btn = Gtk.Button(label="Open System Settings"); btn.connect("clicked", lambda *_: (subprocess.Popen(["violet-settings"]), Gtk.main_quit()))
         b.pack_end(btn, False, False, 0)
         self.connect("key-press-event", lambda _, e: Gtk.main_quit() if e.keyval == Gdk.KEY_Escape else None)
-        g = Gdk.Display.get_default().get_primary_monitor().get_geometry(); self.move(g.width - 275, g.height - 220)
+        g = Gdk.Display.get_default().get_primary_monitor().get_geometry(); self.move(g.width - 275, 56 if ('panel_position = top' in open(os.path.expanduser('~/.config/tint2/tint2rc')).read()) else g.height - 220)
     def tick(self):
         now = datetime.datetime.now().strftime("%H:%M:%S  (%Z)")
         self.clk.set_markup(f"<span size='x-large' weight='bold' foreground='#c4b5fd'>{now}</span>"); return True

@@ -1,10 +1,10 @@
 rounded = 0
 border_width = 1
-background_color = #12101a 80
+background_color = #12101a 100
 border_color = #4c3a75 100
 rounded = 0
 border_width = 1
-background_color = #241e36 95
+background_color = #241e36 100
 border_color = #7c5dfa 100
 panel_items = LTEEEEEEE
 panel_size = 100% 48

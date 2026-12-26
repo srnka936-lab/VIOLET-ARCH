@@ -16,5 +16,5 @@ Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), p, Gtk.STYLE_
 lbl = Gtk.Label(); lbl.set_markup(f"  <b>Screenshot saved</b>  •  ~/Pictures/{os.path.basename(fn)}  ")
 lbl.set_margin_top(8); lbl.set_margin_bottom(8); w.add(lbl)
 g = Gdk.Display.get_default().get_primary_monitor().get_geometry()
-w.show_all(); w.move(g.width - w.get_allocated_width() - 16, g.height - 62)
+w.show_all(); w.move(g.width - w.get_allocated_width() - 16, 56 if ('panel_position = top' in open(os.path.expanduser('~/.config/tint2/tint2rc')).read()) else g.height - 62)
 GLib.timeout_add(1800, Gtk.main_quit); Gtk.main()
